@@ -25,7 +25,8 @@ it('returns null and danger banner without error when backup directory does not 
 
     $this->get('/')
         ->assertOk()
-        ->assertSee('Nenhum backup recente. Execute backup.bat ou agende o backup automático.');
+        ->assertDontSee('Nenhum backup recente. Execute backup.bat ou agende o backup automático.')
+        ->assertSee('Sem backup');
 });
 
 it('returns danger banner when backup directory exists but has no backup files', function () {
@@ -53,9 +54,10 @@ it('returns info banner when latest backup is from 1 day ago', function () {
     expect($banner['type'])->toBe('info');
     expect($banner['message'])->toContain('Último backup: há 1 dia (14/06/2026 20:00).');
 
+    BackupStatus::resetMemoized();
     $this->get('/')
         ->assertOk()
-        ->assertSee('Último backup: há 1 dia');
+        ->assertSee('Backup: há 1 dia');
 });
 
 it('correctly handles backups late at night or early morning in the application timezone', function () {

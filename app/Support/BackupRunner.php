@@ -58,7 +58,7 @@ class BackupRunner
             // First attempt: with --single-transaction
             $cmdWithTx = array_merge($baseFlags, ['--single-transaction', $db]);
             $result = Process::timeout($timeout)
-                ->env(['MYSQL_PWD' => $pwd])
+                ->env(self::systemEnvironment(['MYSQL_PWD' => $pwd]))
                 ->run($cmdWithTx);
 
             // Fallback attempt: without --single-transaction if transaction lock is forbidden
@@ -69,7 +69,7 @@ class BackupRunner
             )) {
                 $cmdWithoutTx = array_merge($baseFlags, [$db]);
                 $result = Process::timeout($timeout)
-                    ->env(['MYSQL_PWD' => $pwd])
+                    ->env(self::systemEnvironment(['MYSQL_PWD' => $pwd]))
                     ->run($cmdWithoutTx);
             }
 
@@ -374,7 +374,7 @@ class BackupRunner
             $content = (string) file_get_contents($targetFile);
 
             $result = Process::timeout($timeout)
-                ->env(['MYSQL_PWD' => $pwd])
+                ->env(self::systemEnvironment(['MYSQL_PWD' => $pwd]))
                 ->input($content)
                 ->run([
                     $mysql,
@@ -476,6 +476,42 @@ class BackupRunner
         }
 
         return @rename($tmpFile, $statusPath);
+    }
+
+    /**
+     * @param  array<string, string>  $extra
+     * @return array<string, string>
+     */
+    public static function systemEnvironment(array $extra = []): array
+    {
+        $env = [];
+        foreach ($_SERVER as $k => $v) {
+            if (is_string($v) && is_string($k)) {
+                $env[$k] = $v;
+            }
+        }
+
+        $keys = [
+            'SystemRoot' => (string) (getenv('SystemRoot') ?: 'C:\\Windows'),
+            'WINDIR' => (string) (getenv('WINDIR') ?: 'C:\\Windows'),
+            'COMSPEC' => (string) (getenv('COMSPEC') ?: 'C:\\Windows\\system32\\cmd.exe'),
+            'PATH' => (string) (getenv('PATH') ?: ''),
+            'PATHEXT' => (string) (getenv('PATHEXT') ?: '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC'),
+            'TEMP' => (string) (getenv('TEMP') ?: sys_get_temp_dir()),
+            'TMP' => (string) (getenv('TMP') ?: sys_get_temp_dir()),
+            'USERPROFILE' => (string) (getenv('USERPROFILE') ?: ''),
+            'LOCALAPPDATA' => (string) (getenv('LOCALAPPDATA') ?: ''),
+            'APPDATA' => (string) (getenv('APPDATA') ?: ''),
+            'SYSTEMDRIVE' => (string) (getenv('SYSTEMDRIVE') ?: 'C:'),
+        ];
+
+        foreach ($keys as $k => $v) {
+            if (! isset($env[$k]) && $v !== '') {
+                $env[$k] = $v;
+            }
+        }
+
+        return array_merge($env, $extra);
     }
 
     protected static function sanitizeError(string $error): string

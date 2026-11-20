@@ -106,6 +106,7 @@ class BackupSettings
             $script = '$dest = $args[0]; if (-not (Test-Path -LiteralPath $dest)) { New-Item -ItemType Directory -Path $dest -Force | Out-Null }; $file = Join-Path $dest (\'.sg_test_\' + [System.Guid]::NewGuid().ToString(\'N\') + \'.tmp\'); Set-Content -LiteralPath $file -Value \'ok\' -Force; Remove-Item -LiteralPath $file -Force; Write-Output \'OK\'';
 
             $result = Process::timeout($timeout)
+                ->env(BackupRunner::systemEnvironment())
                 ->run([
                     'powershell',
                     '-NoProfile',
@@ -125,6 +126,30 @@ class BackupSettings
                 ]);
 
                 return ['success' => true, 'message' => $msg];
+            }
+
+            // Fallback direto caso o PowerShell apresente erro de CLR/provedor no Windows
+            $rawOutput = $result->errorOutput() ?: $result->output();
+            if (str_contains($rawOutput, '8009001d') || str_contains($rawOutput, 'PowerShell')) {
+                try {
+                    if (! is_dir($path)) {
+                        @mkdir($path, 0755, true);
+                    }
+                    $tmpTest = rtrim($path, '/\\').DIRECTORY_SEPARATOR.'.sg_test_'.uniqid().'.tmp';
+                    if (@file_put_contents($tmpTest, 'ok') !== false) {
+                        @unlink($tmpTest);
+                        $msg = 'Destino acessível e com permissão de escrita confirmada.';
+                        self::save([
+                            'last_test_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
+                            'last_test_status' => 'ok',
+                            'last_test_message' => $msg,
+                        ]);
+
+                        return ['success' => true, 'message' => $msg];
+                    }
+                } catch (Throwable) {
+                    // Fallthrough to standard error reporting
+                }
             }
 
             $error = trim($result->errorOutput() ?: $result->output());
@@ -188,6 +213,7 @@ class BackupSettings
             $script = '$src = $args[0]; $dest = $args[1]; if (-not (Test-Path -LiteralPath $dest)) { New-Item -ItemType Directory -Path $dest -Force | Out-Null }; Copy-Item -LiteralPath $src -Destination $dest -Force; Write-Output \'OK\'';
 
             $result = Process::timeout($timeout)
+                ->env(BackupRunner::systemEnvironment())
                 ->run([
                     'powershell',
                     '-NoProfile',
@@ -208,6 +234,29 @@ class BackupSettings
                 ]);
 
                 return ['success' => true, 'message' => $msg];
+            }
+
+            // Fallback direto caso o PowerShell apresente erro de CLR/provedor no Windows
+            $rawCopyError = $result->errorOutput() ?: $result->output();
+            if (str_contains($rawCopyError, '8009001d') || str_contains($rawCopyError, 'PowerShell')) {
+                try {
+                    if (! is_dir($dest)) {
+                        @mkdir($dest, 0755, true);
+                    }
+                    $targetCopy = rtrim($dest, '/\\').DIRECTORY_SEPARATOR.basename($sourceFile);
+                    if (@copy($sourceFile, $targetCopy)) {
+                        $msg = 'Cópia para o destino extra concluída com sucesso.';
+                        self::save([
+                            'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
+                            'last_copy_status' => 'ok',
+                            'last_copy_message' => $msg,
+                        ]);
+
+                        return ['success' => true, 'message' => $msg];
+                    }
+                } catch (Throwable) {
+                    // Fallthrough to standard error reporting
+                }
             }
 
             $error = trim($result->errorOutput() ?: $result->output());
