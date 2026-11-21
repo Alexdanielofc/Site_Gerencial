@@ -1,9 +1,15 @@
 <?php
 
+$portableDump = base_path('runtime/mysql/bin/mysqldump.exe');
+$portableMysql = base_path('runtime/mysql/bin/mysql.exe');
+
+$defaultDump = file_exists($portableDump) ? $portableDump : 'C:\\tools\\mysql\\current\\bin\\mysqldump.exe';
+$defaultMysql = file_exists($portableMysql) ? $portableMysql : 'C:\\tools\\mysql\\current\\bin\\mysql.exe';
+
 return [
     'path' => env('BACKUP_PATH', base_path('backups')),
-    'mysqldump_path' => env('MYSQLDUMP_PATH', 'C:\\tools\\mysql\\current\\bin\\mysqldump.exe'),
-    'mysql_path' => env('MYSQL_PATH', 'C:\\tools\\mysql\\current\\bin\\mysql.exe'),
+    'mysqldump_path' => env('MYSQLDUMP_PATH', $defaultDump),
+    'mysql_path' => env('MYSQL_PATH', $defaultMysql),
     'timeout' => (int) env('BACKUP_TIMEOUT', 300),
     'extra_timeout' => (int) env('BACKUP_EXTRA_TIMEOUT', 120),
     'test_timeout' => (int) env('BACKUP_TEST_TIMEOUT', 5),
