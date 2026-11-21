@@ -149,6 +149,20 @@ class BackupSettings
     }
 
     /**
+     * Registra o resultado da cópia para o destino extra.
+     */
+    public static function recordCopyResult(bool $success, string $message, string $sourceFile, ?string $destinationFile): void
+    {
+        self::save([
+            'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
+            'last_copy_status' => $success ? 'ok' : 'error',
+            'last_copy_message' => $message,
+            'last_copy_source' => basename($sourceFile),
+            'last_copy_destination' => $destinationFile ? basename($destinationFile) : null,
+        ]);
+    }
+
+    /**
      * @return array{success: bool, message: string}
      */
     public static function copyToExtraDestination(string $sourceFile): array
@@ -162,11 +176,7 @@ class BackupSettings
 
         if (! is_file($sourceFile)) {
             $msg = 'Arquivo de origem para cópia não encontrado.';
-            self::save([
-                'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                'last_copy_status' => 'error',
-                'last_copy_message' => $msg,
-            ]);
+            self::recordCopyResult(false, $msg, $sourceFile, null);
 
             return ['success' => false, 'message' => $msg];
         }
@@ -176,48 +186,110 @@ class BackupSettings
                 @mkdir($dest, 0755, true);
             }
 
-            $targetPath = rtrim($dest, '/\\').DIRECTORY_SEPARATOR.basename($sourceFile);
-
-            if (! @copy($sourceFile, $targetPath)) {
-                $error = error_get_last()['message'] ?? 'Falha na cópia do arquivo.';
-                $cleanError = preg_split('/[\r\n]+/', $error)[0] ?? 'Permissão negada ou destino inválido.';
-                $msg = 'Falha ao copiar para o destino extra: '.$cleanError;
-
-                self::save([
-                    'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                    'last_copy_status' => 'error',
-                    'last_copy_message' => $msg,
-                ]);
+            if (! is_dir($dest)) {
+                $msg = 'Falha ao acessar destino: a pasta não existe e não pôde ser criada.';
+                self::recordCopyResult(false, $msg, $sourceFile, null);
 
                 return ['success' => false, 'message' => $msg];
             }
 
-            if (! is_file($targetPath) || filesize($targetPath) !== filesize($sourceFile)) {
-                $msg = 'Arquivo copiado para o destino extra é inválido ou incompleto.';
-                self::save([
-                    'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                    'last_copy_status' => 'error',
-                    'last_copy_message' => $msg,
-                ]);
+            $sourceBasename = basename($sourceFile);
+            $jobId = uniqid('sync_', true);
+            $tmpFilename = '.sg_part_'.preg_replace('/[^a-zA-Z0-9_\-]/', '_', $jobId).'.tmp';
+            $tmpTarget = rtrim($dest, '/\\').DIRECTORY_SEPARATOR.$tmpFilename;
+            $finalTarget = rtrim($dest, '/\\').DIRECTORY_SEPARATOR.$sourceBasename;
+
+            // 1. Lock compartilhado de leitura na origem
+            $sourceHandle = @fopen($sourceFile, 'rb');
+            if (! $sourceHandle) {
+                $msg = 'Não foi possível obter acesso exclusivo de leitura no arquivo de origem.';
+                self::recordCopyResult(false, $msg, $sourceFile, null);
 
                 return ['success' => false, 'message' => $msg];
             }
 
-            $msg = 'Cópia para o destino extra concluída com sucesso ('.basename($sourceFile).').';
-            self::save([
-                'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                'last_copy_status' => 'ok',
-                'last_copy_message' => $msg,
-            ]);
+            flock($sourceHandle, LOCK_SH);
+            $initialSourceSize = filesize($sourceFile);
+            $initialSourceHash = hash_file('sha256', $sourceFile);
 
-            return ['success' => true, 'message' => $msg];
+            // 2. Transferência para arquivo temporário
+            $destHandle = @fopen($tmpTarget, 'wb');
+            if (! $destHandle) {
+                flock($sourceHandle, LOCK_UN);
+                fclose($sourceHandle);
+                $msg = 'Não foi possível criar o arquivo temporário no destino extra.';
+                self::recordCopyResult(false, $msg, $sourceFile, null);
+
+                return ['success' => false, 'message' => $msg];
+            }
+
+            while (! feof($sourceHandle)) {
+                $buffer = fread($sourceHandle, 65536);
+                if ($buffer !== false) {
+                    fwrite($destHandle, $buffer);
+                }
+            }
+
+            fflush($destHandle);
+            fclose($destHandle);
+
+            // 3. Validação do arquivo temporário
+            $tmpSize = is_file($tmpTarget) ? filesize($tmpTarget) : 0;
+            $tmpHash = is_file($tmpTarget) ? hash_file('sha256', $tmpTarget) : null;
+
+            // 4. Confirmação da imutabilidade da origem
+            $finalSourceHash = hash_file('sha256', $sourceFile);
+            $finalSourceSize = filesize($sourceFile);
+
+            flock($sourceHandle, LOCK_UN);
+            fclose($sourceHandle);
+
+            if ($initialSourceHash !== $finalSourceHash || $initialSourceSize !== $finalSourceSize) {
+                if (is_file($tmpTarget)) {
+                    @unlink($tmpTarget);
+                }
+                $msg = 'Cópia abortada: arquivo de origem sofreu alteração durante a leitura.';
+                self::recordCopyResult(false, $msg, $sourceFile, null);
+
+                return ['success' => false, 'message' => $msg];
+            }
+
+            if ($initialSourceSize !== $tmpSize || $initialSourceHash !== $tmpHash) {
+                if (is_file($tmpTarget)) {
+                    @unlink($tmpTarget);
+                }
+                $msg = 'Cópia rejeitada: divergência de tamanho ou integridade SHA-256 no destino.';
+                self::recordCopyResult(false, $msg, $sourceFile, null);
+
+                return ['success' => false, 'message' => $msg];
+            }
+
+            // 5. Promoção atômica
+            if (is_file($finalTarget)) {
+                @unlink($finalTarget);
+            }
+
+            if (! @rename($tmpTarget, $finalTarget)) {
+                if (is_file($tmpTarget)) {
+                    @unlink($tmpTarget);
+                }
+                $msg = 'Falha ao promover o arquivo temporário para o destino final.';
+                self::recordCopyResult(false, $msg, $sourceFile, null);
+
+                return ['success' => false, 'message' => $msg];
+            }
+
+            $successMsg = "Cópia para o destino extra concluída com sucesso ({$sourceBasename}) [SHA-256 verificado].";
+            self::recordCopyResult(true, $successMsg, $sourceFile, $finalTarget);
+
+            return ['success' => true, 'message' => $successMsg];
         } catch (Throwable $e) {
+            if (isset($tmpTarget) && is_file($tmpTarget)) {
+                @unlink($tmpTarget);
+            }
+
             $msg = 'Erro inesperado na cópia para o destino extra: '.$e->getMessage();
-            self::save([
-                'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                'last_copy_status' => 'error',
-                'last_copy_message' => $msg,
-            ]);
+            self::recordCopyResult(false, $msg, $sourceFile, null);
 
             return ['success' => false, 'message' => $msg];
         }
