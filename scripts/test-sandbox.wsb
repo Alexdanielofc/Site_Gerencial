@@ -1,0 +1,12 @@
+<Configuration>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\DEV\Projetos\pessoal\Site_Gerencial\dist</HostFolder>
+      <SandboxFolder>C:\Dist</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell -ExecutionPolicy Bypass -Command "Write-Host 'Ambiente de Teste Limpo - Site Gerencial' -ForegroundColor Cyan; Expand-Archive -Path 'C:\Dist\SiteGerencial.zip' -DestinationPath 'C:\SiteGerencial'; Start-Process 'explorer.exe' 'C:\SiteGerencial'"</Command>
+  </LogonCommand>
+</Configuration>
