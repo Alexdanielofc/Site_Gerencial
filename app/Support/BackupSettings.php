@@ -2,9 +2,7 @@
 
 namespace App\Support;
 
-use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Process;
 use Throwable;
 
 class BackupSettings
@@ -100,78 +98,44 @@ class BackupSettings
             return ['success' => false, 'message' => $msg];
         }
 
-        $timeout = (int) config('backup.test_timeout', 5);
-
         try {
-            $script = '$dest = $args[0]; if (-not (Test-Path -LiteralPath $dest)) { New-Item -ItemType Directory -Path $dest -Force | Out-Null }; $file = Join-Path $dest (\'.sg_test_\' + [System.Guid]::NewGuid().ToString(\'N\') + \'.tmp\'); Set-Content -LiteralPath $file -Value \'ok\' -Force; Remove-Item -LiteralPath $file -Force; Write-Output \'OK\'';
+            if (! is_dir($path)) {
+                @mkdir($path, 0755, true);
+            }
 
-            $result = Process::timeout($timeout)
-                ->env(BackupRunner::systemEnvironment())
-                ->run([
-                    'powershell',
-                    '-NoProfile',
-                    '-NonInteractive',
-                    '-Command',
-                    $script,
-                    '--',
-                    $path,
-                ]);
-
-            if ($result->successful() && str_contains($result->output(), 'OK')) {
-                $msg = 'Destino acessível e com permissão de escrita confirmada.';
+            if (! is_dir($path)) {
+                $msg = 'Falha ao acessar destino: a pasta não existe e não pôde ser criada.';
                 self::save([
                     'last_test_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                    'last_test_status' => 'ok',
+                    'last_test_status' => 'error',
                     'last_test_message' => $msg,
                 ]);
 
-                return ['success' => true, 'message' => $msg];
+                return ['success' => false, 'message' => $msg];
             }
 
-            // Fallback direto caso o PowerShell apresente erro de CLR/provedor no Windows
-            $rawOutput = $result->errorOutput() ?: $result->output();
-            if (str_contains($rawOutput, '8009001d') || str_contains($rawOutput, 'PowerShell')) {
-                try {
-                    if (! is_dir($path)) {
-                        @mkdir($path, 0755, true);
-                    }
-                    $tmpTest = rtrim($path, '/\\').DIRECTORY_SEPARATOR.'.sg_test_'.uniqid().'.tmp';
-                    if (@file_put_contents($tmpTest, 'ok') !== false) {
-                        @unlink($tmpTest);
-                        $msg = 'Destino acessível e com permissão de escrita confirmada.';
-                        self::save([
-                            'last_test_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                            'last_test_status' => 'ok',
-                            'last_test_message' => $msg,
-                        ]);
+            $tmpFile = rtrim($path, '/\\').DIRECTORY_SEPARATOR.'.sg_test_'.uniqid().'.tmp';
+            if (@file_put_contents($tmpFile, 'test') === false) {
+                $msg = 'Destino acessível, mas sem permissão de escrita de arquivos.';
+                self::save([
+                    'last_test_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
+                    'last_test_status' => 'error',
+                    'last_test_message' => $msg,
+                ]);
 
-                        return ['success' => true, 'message' => $msg];
-                    }
-                } catch (Throwable) {
-                    // Fallthrough to standard error reporting
-                }
+                return ['success' => false, 'message' => $msg];
             }
 
-            $error = trim($result->errorOutput() ?: $result->output());
-            $cleanError = $error !== '' ? preg_split('/[\r\n]+/', $error)[0] : 'Destino inacessível ou sem permissão de escrita.';
-            $msg = 'Falha ao acessar destino: '.$cleanError;
+            @unlink($tmpFile);
 
+            $msg = 'Destino acessível e com permissão de escrita confirmada.';
             self::save([
                 'last_test_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                'last_test_status' => 'error',
+                'last_test_status' => 'ok',
                 'last_test_message' => $msg,
             ]);
 
-            return ['success' => false, 'message' => $msg];
-        } catch (ProcessTimedOutException) {
-            $msg = 'Tempo limite esgotado ('.$timeout.'s) ao tentar acessar o destino extra. Verifique a conectividade de rede.';
-            self::save([
-                'last_test_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                'last_test_status' => 'error',
-                'last_test_message' => $msg,
-            ]);
-
-            return ['success' => false, 'message' => $msg];
+            return ['success' => true, 'message' => $msg];
         } catch (Throwable $e) {
             $msg = 'Erro inesperado ao testar destino: '.$e->getMessage();
             self::save([
@@ -207,78 +171,46 @@ class BackupSettings
             return ['success' => false, 'message' => $msg];
         }
 
-        $timeout = (int) config('backup.extra_timeout', 120);
-
         try {
-            $script = '$src = $args[0]; $dest = $args[1]; if (-not (Test-Path -LiteralPath $dest)) { New-Item -ItemType Directory -Path $dest -Force | Out-Null }; Copy-Item -LiteralPath $src -Destination $dest -Force; Write-Output \'OK\'';
+            if (! is_dir($dest)) {
+                @mkdir($dest, 0755, true);
+            }
 
-            $result = Process::timeout($timeout)
-                ->env(BackupRunner::systemEnvironment())
-                ->run([
-                    'powershell',
-                    '-NoProfile',
-                    '-NonInteractive',
-                    '-Command',
-                    $script,
-                    '--',
-                    $sourceFile,
-                    $dest,
-                ]);
+            $targetPath = rtrim($dest, '/\\').DIRECTORY_SEPARATOR.basename($sourceFile);
 
-            if ($result->successful() && str_contains($result->output(), 'OK')) {
-                $msg = 'Cópia para o destino extra concluída com sucesso.';
+            if (! @copy($sourceFile, $targetPath)) {
+                $error = error_get_last()['message'] ?? 'Falha na cópia do arquivo.';
+                $cleanError = preg_split('/[\r\n]+/', $error)[0] ?? 'Permissão negada ou destino inválido.';
+                $msg = 'Falha ao copiar para o destino extra: '.$cleanError;
+
                 self::save([
                     'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                    'last_copy_status' => 'ok',
+                    'last_copy_status' => 'error',
                     'last_copy_message' => $msg,
                 ]);
 
-                return ['success' => true, 'message' => $msg];
+                return ['success' => false, 'message' => $msg];
             }
 
-            // Fallback direto caso o PowerShell apresente erro de CLR/provedor no Windows
-            $rawCopyError = $result->errorOutput() ?: $result->output();
-            if (str_contains($rawCopyError, '8009001d') || str_contains($rawCopyError, 'PowerShell')) {
-                try {
-                    if (! is_dir($dest)) {
-                        @mkdir($dest, 0755, true);
-                    }
-                    $targetCopy = rtrim($dest, '/\\').DIRECTORY_SEPARATOR.basename($sourceFile);
-                    if (@copy($sourceFile, $targetCopy)) {
-                        $msg = 'Cópia para o destino extra concluída com sucesso.';
-                        self::save([
-                            'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                            'last_copy_status' => 'ok',
-                            'last_copy_message' => $msg,
-                        ]);
+            if (! is_file($targetPath) || filesize($targetPath) !== filesize($sourceFile)) {
+                $msg = 'Arquivo copiado para o destino extra é inválido ou incompleto.';
+                self::save([
+                    'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
+                    'last_copy_status' => 'error',
+                    'last_copy_message' => $msg,
+                ]);
 
-                        return ['success' => true, 'message' => $msg];
-                    }
-                } catch (Throwable) {
-                    // Fallthrough to standard error reporting
-                }
+                return ['success' => false, 'message' => $msg];
             }
 
-            $error = trim($result->errorOutput() ?: $result->output());
-            $cleanError = $error !== '' ? preg_split('/[\r\n]+/', $error)[0] : 'Falha na cópia.';
-            $msg = 'Falha ao copiar para o destino extra: '.$cleanError;
-
+            $msg = 'Cópia para o destino extra concluída com sucesso ('.basename($sourceFile).').';
             self::save([
                 'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                'last_copy_status' => 'error',
+                'last_copy_status' => 'ok',
                 'last_copy_message' => $msg,
             ]);
 
-            return ['success' => false, 'message' => $msg];
-        } catch (ProcessTimedOutException) {
-            $msg = 'Tempo limite esgotado ('.$timeout.'s) durante a cópia para o destino extra.';
-            self::save([
-                'last_copy_at' => Carbon::now(config('app.timezone'))->format('d/m/Y H:i'),
-                'last_copy_status' => 'error',
-                'last_copy_message' => $msg,
-            ]);
-
-            return ['success' => false, 'message' => $msg];
+            return ['success' => true, 'message' => $msg];
         } catch (Throwable $e) {
             $msg = 'Erro inesperado na cópia para o destino extra: '.$e->getMessage();
             self::save([
