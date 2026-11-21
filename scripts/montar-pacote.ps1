@@ -10,12 +10,17 @@
 
 [CmdletBinding()]
 param(
-    [string]$OutputDir = "$PSScriptRoot\..\dist",
+    [string]$OutputDir = "",
     [switch]$SkipDownloadIfCached
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+$RootDir = (Resolve-Path "$PSScriptRoot\..").Path
+if ([string]::IsNullOrWhiteSpace($OutputDir)) {
+    $OutputDir = Join-Path $RootDir "dist"
+}
 
 # ==============================================================================
 # 1. DEFINIÇÕES E VERSÕES OFICIAIS
@@ -30,7 +35,6 @@ $MYSQL_URL = "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-$MYSQL_VERSION-win
 # Hash SHA-256 oficial do MySQL 8.4 LTS ZIP x64
 $MYSQL_EXPECTED_HASH = "A15609B19C91DAF9C21E5343419999C79A46FE5A1BE08E3EE0F48585E22B00E8"
 
-$RootDir = (Resolve-Path "$PSScriptRoot\..").Path
 $TempBuildDir = Join-Path $RootDir "storage\framework\package-build"
 $CacheDir = Join-Path $RootDir "storage\framework\downloads-cache"
 $DistZip = Join-Path $OutputDir "SiteGerencial.zip"
