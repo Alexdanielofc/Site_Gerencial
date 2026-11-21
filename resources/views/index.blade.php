@@ -25,7 +25,7 @@
             {{-- 1. VENDAS E METAS --}}
             <section aria-labelledby="sales-section-heading">
                 <x-card size="lg" class="flex flex-col gap-5">
-                    <div class="flex flex-wrap items-start justify-between gap-4">
+                    <div class="flex flex-wrap items-start justify-between gap-4 ">
                         <div class="flex flex-col gap-1">
                             <h2 id="sales-section-heading" class="text-lg font-semibold text-ink">Vendas e metas</h2>
                             <p class="text-sm text-ink-soft">Registro diário e acompanhamento das expectativas de vendas.</p>

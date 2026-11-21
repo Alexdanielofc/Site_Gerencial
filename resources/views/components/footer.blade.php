@@ -9,7 +9,7 @@
         </div>
 
         <p class="text-xs">MADE BY
-            <a href="https://alexdanielofc.github.io/" class="w-fit font-bold transition-colors hover:text-blu3">ALEX NUNES</a>
+            <a target="_blank" href="https://alexdanielofc.github.io/" class="w-fit font-bold transition-colors hover:text-blu3">ALEX NUNES</a>
         </p>
     </div>
 </footer>
