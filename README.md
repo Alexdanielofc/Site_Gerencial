@@ -29,17 +29,30 @@ Sistema local de gestão empresarial para operação diária, sem necessidade de
 
 ## Como Executar Localmente
 
-### Método 1: Inicialização Rápida (Recomendado no Windows)
+### Método 1: Inicialização Rápida Portátil (Recomendado no Windows)
 Basta dar dois cliques no arquivo:
 ```cmd
 iniciar.bat
 ```
-O script:
-1. Confirma que `.env` e `vendor` existem.
-2. Verifica se o serviço MySQL está em execução (`Running`) via PowerShell e tenta iniciá-lo caso esteja parado.
-3. Avisa caso `public/build/manifest.json` não exista ou caso `APP_ENV=local` / `APP_DEBUG=true`.
-4. Inicia `php artisan serve --host=127.0.0.1 --port=8000` em janela própria.
-5. Aguarda a porta `8000` responder (até 20 segundos) e **só então** abre o navegador padrão em `http://127.0.0.1:8000`.
+O script portátil realiza:
+1. **Detecção de Primeira Execução**: Se a pasta `data/mysql` não existir, executa automaticamente a rotina atômica de configuração (`primeira-execucao.bat`), provisionando um banco de dados limpo, gerando usuário próprio com senha criptográfica forte e configurando o `.env`.
+2. **Verificações Pré-Voo**: Alerta preventivamente se a pasta estiver em pendrive/unidade removível, se o caminho exceder 200 caracteres, se o espaço livre em disco for inferior a 2 GB ou se faltar a biblioteca do Visual C++ Redistributable.
+3. **Lock Atômico de Instância**: Previne múltiplas instâncias acidentais na mesma pasta e detecta/recupera automaticamente instâncias antigas interrompidas abruptamente (*stale lock*).
+4. **Alocação de Portas Segura**: Lê as portas atribuídas à instalação no `.env` (MySQL em `3307+`, Web em `8000+`), iniciando o MySQL Server e a aplicação web de forma isolada sem tocar em outros serviços MySQL da máquina.
+5. **Abertura do Navegador**: Monitora a prontidão do servidor e abre o navegador automaticamente na URL da aplicação.
+
+Para desligar o sistema com segurança, utilize:
+```cmd
+parar.bat
+```
+O script realiza o desligamento gracioso do MySQL (`mysqladmin shutdown`), validação de titularidade via WMI e liberação limpa de recursos.
+
+### Método 2: Atualização Segura da Aplicação
+Para aplicar uma nova versão sem risco aos dados existentes:
+```cmd
+atualizar.bat
+```
+O script encerra os serviços, executa um backup prévio obrigatório do banco, substitui exclusivamente o código da aplicação (`app/`, `resources/`, etc.) e roda as migrations pendentes. O diretório `data/mysql`, o arquivo `.env` e a pasta `backups/` são preservados intactos.
 
 ### Método 2: Execução Manual por Linha de Comando
 Instale as dependências caso ainda não o tenha feito:
