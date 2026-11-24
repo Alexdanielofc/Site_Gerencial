@@ -2,14 +2,13 @@
 param(
     [string]$DestinationDir = '',
     [string]$ShortcutName = 'Site Gerencial.lnk',
-    [string]$Url = 'http://localhost:8000',
     [string]$ProjectDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
 
 if (-not $ProjectDir) {
-    $ProjectDir = Split-Path -Path $PSScriptRoot -Parent
+    $ProjectDir = (Resolve-Path "$PSScriptRoot\..").Path
 }
 
 if (-not $DestinationDir) {
@@ -29,11 +28,12 @@ if (-not (Test-Path -LiteralPath $iconPath)) {
 }
 
 $shortcutPath = Join-Path $DestinationDir $ShortcutName
+$iniciarBat = Join-Path $ProjectDir 'iniciar.bat'
 
 $wscript = New-Object -ComObject WScript.Shell
 $shortcut = $wscript.CreateShortcut($shortcutPath)
-$shortcut.TargetPath = 'cmd.exe'
-$shortcut.Arguments = "/c start `"`" `"$Url`""
+$shortcut.TargetPath = $iniciarBat
+$shortcut.Arguments = ""
 $shortcut.WorkingDirectory = $ProjectDir
 if (Test-Path -LiteralPath $iconPath) {
     $shortcut.IconLocation = "$iconPath, 0"
@@ -43,6 +43,6 @@ $shortcut.Save()
 
 Write-Host "[SUCESSO] Atalho criado com sucesso!" -ForegroundColor Green
 Write-Host "  - Arquivo: $shortcutPath"
-Write-Host "  - Destino: $($shortcut.TargetPath) $($shortcut.Arguments)"
+Write-Host "  - Destino: $($shortcut.TargetPath)"
 Write-Host "  - Icone: $($shortcut.IconLocation)"
 Write-Host "  - Pasta de trabalho: $($shortcut.WorkingDirectory)"

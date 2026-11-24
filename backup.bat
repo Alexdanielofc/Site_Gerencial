@@ -17,13 +17,20 @@ if "%AUTO_MODE%"=="0" (
     echo.
 )
 
-REM 0) Tentar executar via Laravel Artisan se php estiver disponivel
-where php >nul 2>&1
-if %ERRORLEVEL% EQU 0 (
+REM 0) Tentar executar via Laravel Artisan usando runtime portatil ou php do sistema
+set "PHP_BIN="
+if exist "%~dp0runtime\php\php.exe" (
+    set "PHP_BIN=%~dp0runtime\php\php.exe"
+) else (
+    where php >nul 2>&1
+    if !ERRORLEVEL! EQU 0 set "PHP_BIN=php"
+)
+
+if defined PHP_BIN (
     if "%AUTO_MODE%"=="1" (
-        php artisan backup:run --auto >> "%LOG_FILE%" 2>&1
+        "%PHP_BIN%" "%~dp0artisan" backup:run --auto >> "%LOG_FILE%" 2>&1
     ) else (
-        php artisan backup:run
+        "%PHP_BIN%" "%~dp0artisan" backup:run
     )
     if !ERRORLEVEL! EQU 0 goto :Success
     goto :Fail
@@ -61,17 +68,21 @@ if %ERRORLEVEL% EQU 0 (
     goto :Fail
 )
 
-REM 3) Localizar mysqldump no PATH ou em C:\Program Files\MySQL\MySQL Server *\bin
+REM 3) Localizar mysqldump no runtime portatil ou PATH
 set "MYSQLDUMP_EXE="
-for /f "usebackq delims=" %%M in (`powershell -NoProfile -Command ^
-    "$cmd = Get-Command mysqldump -ErrorAction SilentlyContinue; " ^
-    "if ($cmd) { Write-Output $cmd.Source; exit 0 }; " ^
-    "$found = Get-ChildItem -Path 'C:\Program Files\MySQL\MySQL Server *\bin\mysqldump.exe' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1; " ^
-    "if ($found) { Write-Output $found.FullName; exit 0 }; " ^
-    "exit 1"`) do set "MYSQLDUMP_EXE=%%M"
+if exist "%~dp0runtime\mysql\bin\mysqldump.exe" (
+    set "MYSQLDUMP_EXE=%~dp0runtime\mysql\bin\mysqldump.exe"
+) else (
+    for /f "usebackq delims=" %%M in (`powershell -NoProfile -Command ^
+        "$cmd = Get-Command mysqldump -ErrorAction SilentlyContinue; " ^
+        "if ($cmd) { Write-Output $cmd.Source; exit 0 }; " ^
+        "$found = Get-ChildItem -Path 'C:\Program Files\MySQL\MySQL Server *\bin\mysqldump.exe' -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1; " ^
+        "if ($found) { Write-Output $found.FullName; exit 0 }; " ^
+        "exit 1"`) do set "MYSQLDUMP_EXE=%%M"
+)
 
 if not defined MYSQLDUMP_EXE (
-    call :Log "[ERRO] O utilitario mysqldump.exe nao foi encontrado no PATH nem em C:\Program Files\MySQL\MySQL Server *\bin."
+    call :Log "[ERRO] O utilitario mysqldump.exe nao foi encontrado no runtime portatil nem no sistema."
     goto :Fail
 )
 

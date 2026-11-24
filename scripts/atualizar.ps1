@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Script de Atualização Segura da Aplicação Site Gerencial
 .DESCRIPTION

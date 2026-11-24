@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Script de Bootstrap e Inicialização FSM (Máquina de Estados Finitos)
 .DESCRIPTION
@@ -26,10 +26,22 @@ $PhpExe = Join-Path $RuntimePhp "php.exe"
 $EnvFile = Join-Path $BaseDir ".env"
 $EnvExample = Join-Path $BaseDir ".env.example"
 
+# Validar existência dos runtimes
+if (-not (Test-Path $MysqldExe)) {
+    throw "Executável MySQL não encontrado em: $MysqldExe. Certifique-se de que o runtime portátil foi extraído."
+}
+if (-not (Test-Path $PhpExe)) {
+    throw "Executável PHP não encontrado em: $PhpExe. Certifique-se de que o runtime portátil foi extraído."
+}
+
 # ==============================================================================
 # FUNÇÕES DE ESTADO ATÔMICO
 # ==============================================================================
 function Set-BootstrapState([string]$State, [hashtable]$Details = @{}) {
+    $parent = Split-Path $StateFile -Parent
+    if (-not (Test-Path $parent)) {
+        New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    }
     $data = @{
         state = $State
         updated_at = (Get-Date).ToString("o")
@@ -87,14 +99,42 @@ function Generate-SecurePassword([int]$Length = 32) {
 }
 
 # ==============================================================================
+# AGUARDAR DISPONIBILIDADE DO MYSQL
+# ==============================================================================
+function Wait-For-Mysql([int]$Port, [int]$TimeoutSeconds = 30) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $tcp = [System.Net.Sockets.TcpClient]::new()
+            $async = $tcp.BeginConnect("127.0.0.1", $Port, $null, $null)
+            if ($async.AsyncWaitHandle.WaitOne(500) -and $tcp.Connected) {
+                $tcp.Close()
+                return $true
+            }
+            $tcp.Close()
+        } catch {}
+        Start-Sleep -Milliseconds 500
+    }
+    return $false
+}
+
+# ==============================================================================
 # FLUXO PRINCIPAL DE BOOTSTRAP
 # ==============================================================================
 Write-Host "Iniciando processo de inicialização do Site Gerencial..." -ForegroundColor Green
 $currentState = Get-BootstrapState
 
-if ($currentState -eq "READY") {
+if ($currentState -eq "READY" -and (Test-Path $EnvFile) -and (Test-Path $DataDir)) {
     Write-Host "Ambiente já inicializado e pronto para uso." -ForegroundColor Green
     exit 0
+}
+
+# Se o estado for incompleto, limpa para recuperação limpa e previsível
+if ($currentState -ne "UNINITIALIZED" -and $currentState -ne "READY") {
+    Write-Warning "Estado anterior incompleto ou interrompido ($currentState). Iniciando recuperação..."
+    if (Test-Path $DataDir) {
+        Remove-Item -Recurse -Force $DataDir -ErrorAction SilentlyContinue
+    }
 }
 
 # 1. Reserva de portas
@@ -105,7 +145,7 @@ $webPort = $webReservation.Port
 
 Write-Host "Portas reservadas: MySQL=$dbPort, Web=$webPort" -ForegroundColor Yellow
 
-# Libera os listeners segundos antes do start
+# Libera os listeners milissegundos antes do bind do MySQL
 $dbReservation.Listener.Stop()
 $webReservation.Listener.Stop()
 
@@ -114,12 +154,12 @@ if (-not (Test-Path $DataDir)) {
     Set-BootstrapState "INITIALIZING_DATA_DIR" @{ port = $dbPort }
     New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
 
-    Write-Host "Inicializando banco de dados MySQL portátil (insecure)..." -ForegroundColor Yellow
+    Write-Host "Inicializando banco de dados MySQL portátil..." -ForegroundColor Yellow
     $initArgs = @("--no-defaults", "--initialize-insecure", "--basedir=$RuntimeMysql", "--datadir=$DataDir", "--console")
     $p = Start-Process -FilePath $MysqldExe -ArgumentList $initArgs -NoNewWindow -Wait -PassThru
     if ($p.ExitCode -ne 0) {
         Set-BootstrapState "RECOVERY_REQUIRED" @{ error = "Falha ao inicializar datadir do MySQL (Exit: $($p.ExitCode))" }
-        throw "Falha ao inicializar o diretório de dados do MySQL."
+        throw "Falha ao inicializar o diretório de dados do MySQL (ExitCode: $($p.ExitCode))."
     }
 }
 
@@ -128,9 +168,22 @@ Set-BootstrapState "PROVISIONING_DATABASE" @{ port = $dbPort }
 
 # Sobe MySQL temporário
 $myIni = Join-Path $RuntimeMysql "my.ini"
+if (-not (Test-Path $myIni)) {
+    $myIni = Join-Path $RuntimeMysql "my-default.ini"
+}
+
 $serverArgs = @("--defaults-file=$myIni", "--port=$dbPort", "--bind-address=127.0.0.1", "--datadir=$DataDir", "--console")
 $mysqlProcess = Start-Process -FilePath $MysqldExe -ArgumentList $serverArgs -NoNewWindow -PassThru
-Start-Sleep -Seconds 5
+
+# Aguardar ativamente a disponibilidade do MySQL
+$mysqlReady = Wait-For-Mysql $dbPort 30
+if (-not $mysqlReady) {
+    if ($mysqlProcess -and -not $mysqlProcess.HasExited) { Stop-Process -Id $mysqlProcess.Id -Force }
+    Set-BootstrapState "RECOVERY_REQUIRED" @{ error = "MySQL temporario nao respondeu na porta $dbPort." }
+    throw "O servidor MySQL não respondeu na porta $dbPort após 30 segundos."
+}
+
+$adminCnf = Join-Path $BaseDir "storage\app\.mysql-maintenance.cnf"
 
 try {
     $appPassword = Generate-SecurePassword 32
@@ -142,10 +195,12 @@ CREATE DATABASE IF NOT EXISTS site_gerencial CHARACTER SET utf8mb4 COLLATE utf8m
 
 -- Usuário da aplicação (apenas DML/DDL no banco da aplicação, sem privilégios globais ou de desligamento)
 CREATE USER IF NOT EXISTS 'site_gerencial_app'@'127.0.0.1' IDENTIFIED BY '$appPassword';
+ALTER USER 'site_gerencial_app'@'127.0.0.1' IDENTIFIED BY '$appPassword';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, INDEX, ALTER, CREATE TEMPORARY TABLES, LOCK TABLES, EXECUTE, CREATE VIEW, SHOW VIEW, CREATE ROUTINE, ALTER ROUTINE, TRIGGER ON site_gerencial.* TO 'site_gerencial_app'@'127.0.0.1';
 
 -- Usuário administrativo de manutenção local (desligamento limpo e dump)
 CREATE USER IF NOT EXISTS 'site_gerencial_admin'@'127.0.0.1' IDENTIFIED BY '$adminPassword';
+ALTER USER 'site_gerencial_admin'@'127.0.0.1' IDENTIFIED BY '$adminPassword';
 GRANT SHUTDOWN, PROCESS, RELOAD, LOCK TABLES, SHOW VIEW, EVENT, TRIGGER ON *.* TO 'site_gerencial_admin'@'127.0.0.1';
 GRANT ALL PRIVILEGES ON site_gerencial.* TO 'site_gerencial_admin'@'127.0.0.1';
 
@@ -154,9 +209,12 @@ FLUSH PRIVILEGES;
     $sqlTmp = Join-Path $BaseDir "storage\app\.init_provision.sql"
     Set-Content -Path $sqlTmp -Value $sqlCommands -Encoding UTF8
 
-    $sqlArgs = @("--host=127.0.0.1", "--port=$dbPort", "--user=root")
-    Get-Content $sqlTmp | & $MysqlExe --host=127.0.0.1 --port=$dbPort --user=root
-    Remove-Item -Force $sqlTmp
+    $sqlProc = Start-Process -FilePath $MysqlExe -ArgumentList @("--host=127.0.0.1", "--port=$dbPort", "--user=root") -StandardInputPath $sqlTmp -NoNewWindow -Wait -PassThru
+    Remove-Item -Force $sqlTmp -ErrorAction SilentlyContinue
+
+    if ($sqlProc.ExitCode -ne 0) {
+        throw "Erro ao aplicar SQL de provisionamento de usuários (ExitCode: $($sqlProc.ExitCode))."
+    }
 
     # 4. Geração do .env
     Set-BootstrapState "GENERATING_ENVIRONMENT"
@@ -175,10 +233,9 @@ FLUSH PRIVILEGES;
     Set-Content -Path $EnvFile -Value $envContent -Encoding UTF8
 
     # Restringe permissão NTFS no .env
-    icacls $EnvFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
+    try { icacls $EnvFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null } catch {}
 
     # Arquivo de credenciais de manutenção administrativa
-    $adminCnf = Join-Path $BaseDir "storage\app\.mysql-maintenance.cnf"
     $adminCnfContent = @"
 [client]
 host=127.0.0.1
@@ -187,17 +244,25 @@ user=site_gerencial_admin
 password="$adminPassword"
 "@
     Set-Content -Path $adminCnf -Value $adminCnfContent -Encoding UTF8
-    icacls $adminCnf /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
+    try { icacls $adminCnf /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null } catch {}
 
     # 5. Execução de Migrations e Otimização
     Set-BootstrapState "RUNNING_MIGRATIONS"
-    & $PhpExe (Join-Path $BaseDir "artisan") key:generate --force
-    & $PhpExe (Join-Path $BaseDir "artisan") migrate --force
+    
+    $keyProc = Start-Process -FilePath $PhpExe -ArgumentList @((Join-Path $BaseDir "artisan"), "key:generate", "--force") -NoNewWindow -Wait -PassThru
+    if ($keyProc.ExitCode -ne 0) {
+        throw "Falha ao gerar APP_KEY via artisan key:generate (ExitCode: $($keyProc.ExitCode))."
+    }
+
+    $migProc = Start-Process -FilePath $PhpExe -ArgumentList @((Join-Path $BaseDir "artisan"), "migrate", "--force") -NoNewWindow -Wait -PassThru
+    if ($migProc.ExitCode -ne 0) {
+        throw "Falha ao executar migrations via artisan migrate (ExitCode: $($migProc.ExitCode))."
+    }
 
     Set-BootstrapState "FINALIZING_CACHE"
-    & $PhpExe (Join-Path $BaseDir "artisan") config:clear
-    & $PhpExe (Join-Path $BaseDir "artisan") route:clear
-    & $PhpExe (Join-Path $BaseDir "artisan") view:clear
+    & $PhpExe (Join-Path $BaseDir "artisan") config:clear | Out-Null
+    & $PhpExe (Join-Path $BaseDir "artisan") route:clear | Out-Null
+    & $PhpExe (Join-Path $BaseDir "artisan") view:clear | Out-Null
 
     Set-BootstrapState "READY" @{
         db_port = $dbPort
@@ -211,7 +276,11 @@ password="$adminPassword"
 } finally {
     # Desliga MySQL temporário
     if ($mysqlProcess -and -not $mysqlProcess.HasExited) {
-        & $MysqlAdminExe --defaults-file=$adminCnf shutdown 2>$null
+        if (Test-Path $adminCnf) {
+            & $MysqlAdminExe --defaults-file=$adminCnf shutdown 2>$null
+        } else {
+            & $MysqlAdminExe -u root -h 127.0.0.1 -P $dbPort shutdown 2>$null
+        }
         $mysqlProcess.WaitForExit(10000)
         if (-not $mysqlProcess.HasExited) {
             Stop-Process -Id $mysqlProcess.Id -Force

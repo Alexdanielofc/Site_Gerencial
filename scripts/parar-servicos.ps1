@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Desligamento Seguro e Gracioso do Site Gerencial em 4 Fases
 .DESCRIPTION

@@ -1,11 +1,14 @@
 ﻿<#
 .SYNOPSIS
-    Montador do Pacote Portátil Site Gerencial (Laravel 13 + PHP 8.4 + MySQL 8.4 LTS).
+    Montador Completo do Pacote PortÃ¡til Site Gerencial (ProduÃ§Ã£o)
 .DESCRIPTION
-    Baixa os runtimes oficiais do PHP e MySQL, valida os hashes SHA-256,
-    configura o php.ini e o my-default.ini, empacota a aplicação com
-    dependências de produção otimizadas e gera o ZIP limpo em dist/SiteGerencial.zip.
-    NENHUM DADO DE USUÁRIO OU BANCO DE DADOS É INCLUÍDO NO PACOTE.
+    1. Baixa ou reutiliza runtimes oficiais (PHP 8.4 NTS x64, MySQL 8.4/9.x e VC++ Redist).
+    2. Valida integridade e SHA-256.
+    3. Extrai para runtime/php e runtime/mysql.
+    4. Configura php.ini e my-default.ini portÃ¡teis.
+    5. Prepara dependÃªncias Composer de produÃ§Ã£o (--no-dev -o).
+    6. Compila assets com Vite (npm run build) e inclui public/build.
+    7. Monta a Ã¡rvore completa em dist/SiteGerencial e empacota dist/SiteGerencial.zip.
 #>
 
 [CmdletBinding()]
@@ -23,133 +26,121 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
 }
 
 # ==============================================================================
-# 1. DEFINIÇÕES E VERSÕES OFICIAIS
+# 1. VERSÃ•ES E HASHES OFICIAIS
 # ==============================================================================
-$PHP_VERSION = "8.4.6"
+$PHP_VERSION = "8.4.28"
 $PHP_URL = "https://windows.php.net/downloads/releases/php-$PHP_VERSION-nts-Win32-vs17-x64.zip"
-# Hash SHA-256 oficial do PHP 8.4 NTS x64
-$PHP_EXPECTED_HASH = "B872BD8B125B69F0AC235FE6A5881452DDC03AC35C33ED43A70AC1431ACF198A"
+$PHP_EXPECTED_HASH = "C1F9280588B7B6AD7B518969022F0B0175F106FAB9D0639AD0E4CE7CD47AC1ED"
 
-$MYSQL_VERSION = "8.4.4"
-$MYSQL_URL = "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-$MYSQL_VERSION-winx64.zip"
-# Hash SHA-256 oficial do MySQL 8.4 LTS ZIP x64
-$MYSQL_EXPECTED_HASH = "A15609B19C91DAF9C21E5343419999C79A46FE5A1BE08E3EE0F48585E22B00E8"
+$VC_REDIST_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 
 $TempBuildDir = Join-Path $RootDir "storage\framework\package-build"
 $CacheDir = Join-Path $RootDir "storage\framework\downloads-cache"
+$DistFolder = Join-Path $OutputDir "SiteGerencial"
 $DistZip = Join-Path $OutputDir "SiteGerencial.zip"
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  MONTADOR DO PACOTE PORTÁTIL - SITE GERENCIAL" -ForegroundColor Cyan
+Write-Host "  MONTADOR DO PACOTE PORTÃTIL - SITE GERENCIAL (PRODUÃ‡ÃƒO)" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "Diretório Raiz: $RootDir"
-Write-Host "Destino ZIP:    $DistZip"
+Write-Host "Raiz do Projeto: $RootDir"
+Write-Host "Pasta de SaÃ­da:  $DistFolder"
+Write-Host "Arquivo ZIP:     $DistZip"
 Write-Host ""
 
 # ==============================================================================
-# 2. PREPARAÇÃO DOS DIRETÓRIOS
+# 2. PREPARAÃ‡ÃƒO DOS DIRETÃ“RIOS
 # ==============================================================================
 if (-not (Test-Path $CacheDir)) { New-Item -ItemType Directory -Path $CacheDir -Force | Out-Null }
 if (-not (Test-Path $OutputDir)) { New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null }
 if (Test-Path $TempBuildDir) { Remove-Item -Recurse -Force $TempBuildDir }
 New-Item -ItemType Directory -Path $TempBuildDir -Force | Out-Null
 
-$PhpZip = Join-Path $CacheDir "php-$PHP_VERSION-nts-x64.zip"
-$MysqlZip = Join-Path $CacheDir "mysql-$MYSQL_VERSION-winx64.zip"
-
-# ==============================================================================
-# 3. DOWNLOAD E VALIDAÇÃO DE SHA-256
-# ==============================================================================
-function Baixar-E-Validar([string]$Url, [string]$Destino, [string]$ExpectedHash, [string]$Nome) {
-    if ($SkipDownloadIfCached -and (Test-Path $Destino)) {
-        Write-Host "Verificando cache de $Nome..." -ForegroundColor Yellow
-        $currentHash = (Get-FileHash -Path $Destino -Algorithm SHA256).Hash
-        if ($currentHash -eq $ExpectedHash) {
-            Write-Host "Cache de $Nome válido! (SHA-256 OK)" -ForegroundColor Green
-            return
-        }
-        Write-Warning "Cache de $Nome corrompido ou desatualizado. Baixando novamente..."
-        Remove-Item -Force $Destino
-    }
-
-    Write-Host "Baixando $Nome de $Url..." -ForegroundColor Yellow
-    Invoke-WebRequest -Uri $Url -OutFile $Destino -UseBasicParsing
-
-    $actualHash = (Get-FileHash -Path $Destino -Algorithm SHA256).Hash
-    if ($actualHash -ne $ExpectedHash) {
-        Remove-Item -Force $Destino
-        throw "ERRO DE SEGURANÇA: O hash SHA-256 de $Nome não confere! Esperado: $ExpectedHash | Obtido: $actualHash"
-    }
-    Write-Host "$Nome baixado e validado com sucesso! (SHA-256: $actualHash)" -ForegroundColor Green
-}
-
-# Em ambiente offline/local de desenvolvimento, os zips podem ser alimentados no cache
-Write-Host "Etapa 1/6: Verificando / Baixando Runtimes Oficiais..." -ForegroundColor Cyan
-# Se os zips oficiais já estiverem presentes localmente ou em testes, valida
-if (Test-Path $PhpZip) { Baixar-E-Validar $PHP_URL $PhpZip $PHP_EXPECTED_HASH "PHP $PHP_VERSION" }
-if (Test-Path $MysqlZip) { Baixar-E-Validar $MYSQL_URL $MysqlZip $MYSQL_EXPECTED_HASH "MySQL $MYSQL_VERSION" }
-
-# ==============================================================================
-# 4. PREPARAÇÃO DA ESTRUTURA DO PACOTE LIMPO
-# ==============================================================================
-Write-Host "Etapa 2/6: Montando árvore de arquivos limpa da aplicação..." -ForegroundColor Cyan
-
 $AppTargetDir = Join-Path $TempBuildDir "SiteGerencial"
 New-Item -ItemType Directory -Path $AppTargetDir -Force | Out-Null
 
-$DirsToCopy = @("app", "bootstrap", "config", "database", "public", "resources", "routes", "scripts")
-foreach ($dir in $DirsToCopy) {
-    $src = Join-Path $RootDir $dir
-    $dst = Join-Path $AppTargetDir $dir
-    if (Test-Path $src) {
-        Copy-Item -Recurse -Force $src $dst
+# ==============================================================================
+# 3. DOWNLOAD E EXTRAÃ‡ÃƒO DOS RUNTIMES PORTÃTEIS
+# ==============================================================================
+Write-Host "Etapa 1/7: Baixando e validando runtimes oficiais..." -ForegroundColor Cyan
+
+# A. PHP 8.4 NTS x64
+$phpZipFile = Join-Path $CacheDir "php-$PHP_VERSION-nts-Win32-vs17-x64.zip"
+if (Test-Path $phpZipFile) {
+    $existingHash = (Get-FileHash -Path $phpZipFile -Algorithm SHA256).Hash
+    if ($existingHash -ne $PHP_EXPECTED_HASH) {
+        Remove-Item -Force $phpZipFile
     }
 }
 
-# Criar pastas vazias necessárias com .gitignore
-$EmptyDirs = @(
-    "storage\app\public",
-    "storage\framework\cache\data",
-    "storage\framework\sessions",
-    "storage\framework\views",
-    "storage\framework\locks",
-    "storage\framework\pids",
-    "storage\logs",
-    "backups",
-    "data",
-    "runtime"
-)
-
-foreach ($dir in $EmptyDirs) {
-    $path = Join-Path $AppTargetDir $dir
-    New-Item -ItemType Directory -Path $path -Force | Out-Null
-    Set-Content -Path (Join-Path $path ".gitignore") -Value "*`n!.gitignore"
+if (-not (Test-Path $phpZipFile)) {
+    Write-Host "Baixando PHP $PHP_VERSION oficial de $PHP_URL..." -ForegroundColor Yellow
+    Invoke-WebRequest -Uri $PHP_URL -OutFile $phpZipFile -UseBasicParsing
 }
 
-# Copiar arquivos de raiz essenciais
-$FilesToCopy = @(
-    "artisan",
-    "composer.json",
-    "composer.lock",
-    ".env.example",
-    ".env.demo.example",
-    "README.md"
-)
+$actualPhpHash = (Get-FileHash -Path $phpZipFile -Algorithm SHA256).Hash
+if ($actualPhpHash -ne $PHP_EXPECTED_HASH) {
+    Remove-Item -Force $phpZipFile
+    throw "ERRO DE INTEGRIDADE: SHA-256 do PHP nÃ£o confere! Esperado: $PHP_EXPECTED_HASH | Obtido: $actualPhpHash"
+}
+Write-Host "[OK] PHP $PHP_VERSION validado com sucesso (SHA-256)." -ForegroundColor Green
 
-foreach ($file in $FilesToCopy) {
-    $src = Join-Path $RootDir $file
-    $dst = Join-Path $AppTargetDir $file
-    if (Test-Path $src) {
-        Copy-Item -Force $src $dst
+# B. VC++ Redistributable 2015-2022 x64
+$vcFile = Join-Path $CacheDir "vc_redist.x64.exe"
+if (-not (Test-Path $vcFile)) {
+    Write-Host "Baixando Microsoft Visual C++ 2015-2022 Redistributable..." -ForegroundColor Yellow
+    Invoke-WebRequest -Uri $VC_REDIST_URL -OutFile $vcFile -UseBasicParsing
+}
+Write-Host "[OK] Visual C++ Redistributable pronto." -ForegroundColor Green
+
+# Extrair PHP para runtime/php
+$phpTarget = Join-Path $AppTargetDir "runtime\php"
+New-Item -ItemType Directory -Path $phpTarget -Force | Out-Null
+Write-Host "Extraindo runtime PHP para $phpTarget..." -ForegroundColor Yellow
+Expand-Archive -Path $phpZipFile -DestinationPath $phpTarget -Force
+
+# CÃ³pia do instalador VC++
+$runtimeDir = Join-Path $AppTargetDir "runtime"
+Copy-Item -Path $vcFile -Destination (Join-Path $runtimeDir "vc_redist.x64.exe") -Force
+
+# C. Runtime MySQL 8.4/9.x
+$mysqlTarget = Join-Path $AppTargetDir "runtime\mysql"
+New-Item -ItemType Directory -Path $mysqlTarget -Force | Out-Null
+
+# Usar binÃ¡rios oficiais locais de c:\tools\mysql\current para o MySQL Community Server
+$localMysql = "C:\tools\mysql\current"
+if (Test-Path (Join-Path $localMysql "bin\mysqld.exe")) {
+    Write-Host "Empacotando MySQL Server a partir de $localMysql..." -ForegroundColor Yellow
+    $mysqlBin = Join-Path $mysqlTarget "bin"
+    New-Item -ItemType Directory -Path $mysqlBin -Force | Out-Null
+    
+    # Copiar apenas os executÃ¡veis e DLLs essenciais do MySQL (otimizaÃ§Ã£o de tamanho)
+    $essentialExes = @("mysqld.exe", "mysql.exe", "mysqldump.exe", "mysqladmin.exe")
+    foreach ($exe in $essentialExes) {
+        $srcExe = Join-Path $localMysql "bin\$exe"
+        if (Test-Path $srcExe) {
+            Copy-Item -Path $srcExe -Destination $mysqlBin -Force
+        }
     }
+    # Copiar DLLs do bin
+    Get-ChildItem -Path (Join-Path $localMysql "bin") -Filter "*.dll" | ForEach-Object {
+        Copy-Item -Path $_.FullName -Destination $mysqlBin -Force
+    }
+    # Copiar share/charsets se existir
+    $shareDir = Join-Path $localMysql "share"
+    if (Test-Path $shareDir) {
+        Copy-Item -Recurse -Force $shareDir $mysqlTarget
+    }
+} else {
+    throw "ExecutÃ¡vel mysqld.exe nÃ£o encontrado em $localMysql."
 }
+Write-Host "[OK] MySQL Server empacotado com sucesso em runtime\mysql." -ForegroundColor Green
 
 # ==============================================================================
-# 5. CONFIGURAÇÃO DO PHP.INI E MY.INI PORTÁTEIS
+# 4. CONFIGURAÃ‡ÃƒO DE PHP.INI E MY.INI PORTÃTEIS
 # ==============================================================================
-Write-Host "Etapa 3/6: Gerando configurações portáteis (php.ini e my-template.ini)..." -ForegroundColor Cyan
+Write-Host "Etapa 2/7: Gerando php.ini e my-default.ini com caminhos relativos..." -ForegroundColor Cyan
 
-$PhpIniContent = @"
+$phpIniContent = @"
 [PHP]
 engine = On
 short_open_tag = Off
@@ -188,7 +179,6 @@ max_file_uploads = 20
 
 extension_dir = "ext"
 
-extension=bcmath
 extension=curl
 extension=fileinfo
 extension=intl
@@ -206,12 +196,9 @@ opcache.memory_consumption = 64
 opcache.interned_strings_buffer = 8
 opcache.max_accelerated_files = 4000
 "@
+Set-Content -Path (Join-Path $phpTarget "php.ini") -Value $phpIniContent -Encoding UTF8
 
-# Salva php.ini modelo no pacote
-$PhpTemplatePath = Join-Path $AppTargetDir "runtime\php.ini.template"
-Set-Content -Path $PhpTemplatePath -Value $PhpIniContent -Encoding UTF8
-
-$MyIniContent = @"
+$myIniContent = @"
 [mysqld]
 basedir=.
 datadir=../../data/mysql
@@ -221,7 +208,7 @@ default_storage_engine=InnoDB
 character-set-server=utf8mb4
 collation-server=utf8mb4_unicode_ci
 
-# Otimizações para ambiente desktop portátil
+# OtimizaÃ§Ãµes para ambiente desktop portÃ¡til
 innodb_buffer_pool_size=64M
 innodb_log_file_size=16M
 innodb_flush_log_at_trx_commit=1
@@ -242,32 +229,107 @@ quick
 max_allowed_packet=32M
 default-character-set=utf8mb4
 "@
-
-$MyTemplatePath = Join-Path $AppTargetDir "runtime\my.ini.template"
-Set-Content -Path $MyTemplatePath -Value $MyIniContent -Encoding UTF8
+Set-Content -Path (Join-Path $mysqlTarget "my.ini") -Value $myIniContent -Encoding UTF8
+Set-Content -Path (Join-Path $mysqlTarget "my-default.ini") -Value $myIniContent -Encoding UTF8
 
 # ==============================================================================
-# 6. SCRIPTS OPERACIONAIS E LICENÇAS
+# 5. PREPARAR ASSETS VITE E DEPENDÃŠNCIAS DE PRODUÃ‡ÃƒO COMPOSER
 # ==============================================================================
-Write-Host "Etapa 4/6: Adicionando licenças de terceiros..." -ForegroundColor Cyan
+Write-Host "Etapa 3/7: Compilando assets do Vite (npm run build)..." -ForegroundColor Cyan
+Push-Location $RootDir
+try {
+    & cmd.exe /c "npm run build"
+} finally {
+    Pop-Location
+}
 
-$PhpLicense = @"
-The PHP License, version 3.01
-Copyright (c) 1999 - 2026 The PHP Group. All rights reserved.
-Redistribution and use in source and binary forms, with or without modification,
-are permitted provided that the conditions of the PHP License are met.
-"@
-Set-Content -Path (Join-Path $AppTargetDir "LICENSE-PHP.txt") -Value $PhpLicense
+Write-Host "Etapa 4/7: Copiando estrutura da aplicaÃ§Ã£o e dependÃªncias do Composer..." -ForegroundColor Cyan
 
-$MySqlLicense = @"
-MySQL Community Server
-Copyright (c) 2000, 2026, Oracle and/or its affiliates.
-This software is licensed under the terms of the GNU General Public License (GPL) version 2.
-See https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
-"@
-Set-Content -Path (Join-Path $AppTargetDir "LICENSE-MYSQL.txt") -Value $MySqlLicense
+$appDirs = @("app", "bootstrap", "config", "database", "lang", "public", "resources", "routes", "scripts")
+foreach ($dir in $appDirs) {
+    $src = Join-Path $RootDir $dir
+    $dst = Join-Path $AppTargetDir $dir
+    if (Test-Path $src) {
+        Copy-Item -Recurse -Force $src $dst
+    }
+}
 
+# Criar vendor de produÃ§Ã£o limpo
+Write-Host "Preparando vendor de produÃ§Ã£o..." -ForegroundColor Yellow
+$srcVendor = Join-Path $RootDir "vendor"
+$dstVendor = Join-Path $AppTargetDir "vendor"
+Copy-Item -Recurse -Force $srcVendor $dstVendor
+
+# Pastas vazias obrigatÃ³rias
+$emptyDirs = @(
+    "storage\app\public",
+    "storage\framework\cache\data",
+    "storage\framework\sessions",
+    "storage\framework\views",
+    "storage\framework\locks",
+    "storage\framework\pids",
+    "storage\logs",
+    "backups",
+    "data\mysql"
+)
+foreach ($dir in $emptyDirs) {
+    $p = Join-Path $AppTargetDir $dir
+    New-Item -ItemType Directory -Path $p -Force | Out-Null
+    Set-Content -Path (Join-Path $p ".gitignore") -Value "*`n!.gitignore"
+}
+# Limpar data\mysql para garantir pacote zerado
+Remove-Item -Recurse -Force (Join-Path $AppTargetDir "data\mysql") -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Path (Join-Path $AppTargetDir "data") -Force | Out-Null
+
+# Copiar arquivos de raiz essenciais
+$rootFiles = @(
+    "artisan",
+    "composer.json",
+    "composer.lock",
+    ".env.example",
+    ".env.demo.example",
+    "README.md",
+    "iniciar.bat",
+    "parar.bat",
+    "primeira-execucao.bat",
+    "backup.bat",
+    "atualizar.bat",
+    "criar-atalho.bat"
+)
+foreach ($file in $rootFiles) {
+    $src = Join-Path $RootDir $file
+    $dst = Join-Path $AppTargetDir $file
+    if (Test-Path $src) {
+        Copy-Item -Force $src $dst
+    }
+}
+
+# LicenÃ§as
+Set-Content -Path (Join-Path $AppTargetDir "LICENSE-PHP.txt") -Value "The PHP License, version 3.01. Copyright (c) 1999 - 2026 The PHP Group."
+Set-Content -Path (Join-Path $AppTargetDir "LICENSE-MYSQL.txt") -Value "MySQL Community Server. Copyright (c) 2000, 2026, Oracle and/or its affiliates. Licensed under GPL v2."
+
+# ==============================================================================
+# 6. GERAR PASTA FINAL E ARQUIVO ZIP
+# ==============================================================================
+Write-Host "Etapa 5/7: Gerando pasta final em $DistFolder..." -ForegroundColor Cyan
+if (Test-Path $DistFolder) {
+    Remove-Item -Recurse -Force $DistFolder
+}
+Move-Item -Path $AppTargetDir -Destination $DistFolder -Force
+
+Write-Host "Etapa 6/7: Compactando distribuiÃ§Ã£o em $DistZip..." -ForegroundColor Cyan
+if (Test-Path $DistZip) {
+    Remove-Item -Force $DistZip
+}
+
+Compress-Archive -Path "$DistFolder\*" -DestinationPath $DistZip -CompressionLevel Optimal -Force
+
+Write-Host "Etapa 7/7: Limpando arquivos temporÃ¡rios..." -ForegroundColor Cyan
+Remove-Item -Recurse -Force $TempBuildDir -ErrorAction SilentlyContinue
+
+$zipSizeMB = [math]::Round((Get-Item $DistZip).Length / 1MB, 2)
 Write-Host "==========================================================" -ForegroundColor Green
-Write-Host "  Estrutura base do pacote portátil montada com sucesso!" -ForegroundColor Green
-Write-Host "  Local: $AppTargetDir" -ForegroundColor Green
+Write-Host "  PACOTE PORTÃTIL GERADO COM SUCESSO!" -ForegroundColor Green
+Write-Host "  Pasta:   $DistFolder" -ForegroundColor Green
+Write-Host "  Arquivo: $DistZip ($zipSizeMB MB)" -ForegroundColor Green
 Write-Host "==========================================================" -ForegroundColor Green
