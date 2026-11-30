@@ -30,3 +30,9 @@ image.png
 /backups
 /storage/app/backup-settings.json
 /storage/app/backup-restore-status.json
+/dist
+/storage/framework/downloads-cache
+/storage/framework/package-build
+runtime/
+data/
+
