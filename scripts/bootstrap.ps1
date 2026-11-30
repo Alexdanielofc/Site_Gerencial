@@ -33,6 +33,34 @@ $PhpExe = Join-Path $RuntimePhp "php.exe"
 $EnvFile = Join-Path $BaseDir ".env"
 $EnvExample = Join-Path $BaseDir ".env.example"
 
+# ==============================================================================
+# VISUAL C++ RUNTIME (necessario para mysqld.exe e php.exe)
+# ==============================================================================
+function Test-VcRuntime() {
+    $required = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+    foreach ($dll in $required) {
+        $local = Join-Path $RuntimeMysql "bin\$dll"
+        $system = Join-Path $env:SystemRoot "System32\$dll"
+        if (-not (Test-Path -LiteralPath $local) -and -not (Test-Path -LiteralPath $system)) {
+            return $false
+        }
+    }
+    return $true
+}
+
+if (-not (Test-VcRuntime)) {
+    Write-Warning "Visual C++ Runtime nao encontrado. Tentando instalar o redistribuivel oficial incluido no pacote..."
+    $vcInstaller = Join-Path $BaseDir "runtime\vc_redist.x64.exe"
+    if (-not (Test-Path -LiteralPath $vcInstaller)) {
+        throw "Visual C++ Runtime ausente e instalador nao encontrado em: $vcInstaller. Instale o Microsoft Visual C++ 2015-2022 Redistributable x64 e tente novamente."
+    }
+    $vcProc = Start-Process -FilePath $vcInstaller -ArgumentList @("/install", "/quiet", "/norestart") -Wait -PassThru
+    if ($vcProc.ExitCode -ne 0 -and $vcProc.ExitCode -ne 3010 -and $vcProc.ExitCode -ne 1638) {
+        throw "Falha ao instalar o Visual C++ Runtime (ExitCode: $($vcProc.ExitCode)). Execute runtime\vc_redist.x64.exe manualmente como Administrador."
+    }
+    Write-Host "Visual C++ Runtime instalado com sucesso." -ForegroundColor Green
+}
+
 # Validar existência dos runtimes
 if (-not (Test-Path -LiteralPath $MysqldExe)) {
     throw "Executável MySQL não encontrado em: $MysqldExe. Certifique-se de que o runtime portátil foi extraído."

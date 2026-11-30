@@ -102,6 +102,18 @@ Expand-Archive -Path $phpZipFile -DestinationPath $phpTarget -Force
 $runtimeDir = Join-Path $AppTargetDir "runtime"
 Copy-Item -Path $vcFile -Destination (Join-Path $runtimeDir "vc_redist.x64.exe") -Force
 
+# DLLs do VC++ (app-local) ao lado de php.exe e mysqld.exe, para funcionar em Windows limpo sem instalacao
+$vcDlls = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "concrt140.dll")
+$vcTargets = @($phpTarget)
+foreach ($dll in $vcDlls) {
+    $srcDll = Join-Path $env:SystemRoot "System32\$dll"
+    if (Test-Path $srcDll) {
+        foreach ($t in $vcTargets) {
+            Copy-Item -Path $srcDll -Destination $t -Force
+        }
+    }
+}
+
 # C. Runtime MySQL 8.4/9.x
 $mysqlTarget = Join-Path $AppTargetDir "runtime\mysql"
 New-Item -ItemType Directory -Path $mysqlTarget -Force | Out-Null
@@ -124,6 +136,13 @@ if (Test-Path (Join-Path $localMysql "bin\mysqld.exe")) {
     # Copiar DLLs do bin
     Get-ChildItem -Path (Join-Path $localMysql "bin") -Filter "*.dll" | ForEach-Object {
         Copy-Item -Path $_.FullName -Destination $mysqlBin -Force
+    }
+    # DLLs do VC++ (app-local) ao lado do mysqld.exe
+    foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "concrt140.dll")) {
+        $srcDll = Join-Path $env:SystemRoot "System32\$dll"
+        if (Test-Path $srcDll) {
+            Copy-Item -Path $srcDll -Destination $mysqlBin -Force
+        }
     }
     # Copiar share/charsets se existir
     $shareDir = Join-Path $localMysql "share"
