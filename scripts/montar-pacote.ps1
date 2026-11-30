@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Montador Completo do Pacote PortÃ¡til Site Gerencial (ProduÃ§Ã£o)
 .DESCRIPTION
@@ -103,7 +103,7 @@ $runtimeDir = Join-Path $AppTargetDir "runtime"
 Copy-Item -Path $vcFile -Destination (Join-Path $runtimeDir "vc_redist.x64.exe") -Force
 
 # DLLs do VC++ (app-local) ao lado de php.exe e mysqld.exe, para funcionar em Windows limpo sem instalacao
-$vcDlls = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "concrt140.dll")
+$vcDlls = @("vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "concrt140.dll")
 $vcTargets = @($phpTarget)
 foreach ($dll in $vcDlls) {
     $srcDll = Join-Path $env:SystemRoot "System32\$dll"
@@ -138,7 +138,7 @@ if (Test-Path (Join-Path $localMysql "bin\mysqld.exe")) {
         Copy-Item -Path $_.FullName -Destination $mysqlBin -Force
     }
     # DLLs do VC++ (app-local) ao lado do mysqld.exe
-    foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "concrt140.dll")) {
+    foreach ($dll in $vcDlls) {
         $srcDll = Join-Path $env:SystemRoot "System32\$dll"
         if (Test-Path $srcDll) {
             Copy-Item -Path $srcDll -Destination $mysqlBin -Force
@@ -148,6 +148,21 @@ if (Test-Path (Join-Path $localMysql "bin\mysqld.exe")) {
     $shareDir = Join-Path $localMysql "share"
     if (Test-Path $shareDir) {
         Copy-Item -Recurse -Force $shareDir $mysqlTarget
+    }
+    # lib\private (dados ICU) e plugins/componentes essenciais (sem clientes pesados, debug, exemplos e telemetria)
+    $libSrc = Join-Path $localMysql "lib"
+    $libDst = Join-Path $mysqlTarget "lib"
+    if (Test-Path (Join-Path $libSrc "private")) {
+        New-Item -ItemType Directory -Path $libDst -Force | Out-Null
+        Copy-Item -Recurse -Force (Join-Path $libSrc "private") $libDst
+    }
+    $pluginSrc = Join-Path $libSrc "plugin"
+    if (Test-Path $pluginSrc) {
+        $pluginDst = Join-Path $libDst "plugin"
+        New-Item -ItemType Directory -Path $pluginDst -Force | Out-Null
+        Get-ChildItem -Path $pluginSrc -Filter "*.dll" -File |
+            Where-Object { $_.Name -notmatch '_client|telemetry|group_replication|ha_example|ha_mock|example|mypluglib|libpluginmecab|oci|kerberos|ldap|webauthn|openid' } |
+            ForEach-Object { Copy-Item -Path $_.FullName -Destination $pluginDst -Force }
     }
 } else {
     throw "ExecutÃ¡vel mysqld.exe nÃ£o encontrado em $localMysql."
@@ -215,21 +230,23 @@ opcache.memory_consumption = 64
 opcache.interned_strings_buffer = 8
 opcache.max_accelerated_files = 4000
 "@
-Set-Content -Path (Join-Path $phpTarget "php.ini") -Value $phpIniContent -Encoding UTF8
+$utf8NoBom = New-Object System.Text.UTF8Encoding $false
+[System.IO.File]::WriteAllText((Join-Path $phpTarget "php.ini"), $phpIniContent, $utf8NoBom)
 
 $myIniContent = @"
 [mysqld]
-basedir=.
+# basedir e definido na linha de comando (--basedir) com caminho absoluto resolvido na hora
 datadir=../../data/mysql
 port=3307
 bind-address=127.0.0.1
+mysqlx=OFF
 default_storage_engine=InnoDB
 character-set-server=utf8mb4
 collation-server=utf8mb4_unicode_ci
 
 # OtimizaÃ§Ãµes para ambiente desktop portÃ¡til
 innodb_buffer_pool_size=64M
-innodb_log_file_size=16M
+innodb_redo_log_capacity=64M
 innodb_flush_log_at_trx_commit=1
 innodb_file_per_table=1
 max_connections=30
@@ -248,8 +265,8 @@ quick
 max_allowed_packet=32M
 default-character-set=utf8mb4
 "@
-Set-Content -Path (Join-Path $mysqlTarget "my.ini") -Value $myIniContent -Encoding UTF8
-Set-Content -Path (Join-Path $mysqlTarget "my-default.ini") -Value $myIniContent -Encoding UTF8
+[System.IO.File]::WriteAllText((Join-Path $mysqlTarget "my.ini"), $myIniContent, $utf8NoBom)
+[System.IO.File]::WriteAllText((Join-Path $mysqlTarget "my-default.ini"), $myIniContent, $utf8NoBom)
 
 # ==============================================================================
 # 5. PREPARAR ASSETS VITE E DEPENDÃŠNCIAS DE PRODUÃ‡ÃƒO COMPOSER

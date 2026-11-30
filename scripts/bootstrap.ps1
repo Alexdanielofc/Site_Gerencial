@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Script de Bootstrap e Inicialização FSM (Máquina de Estados Finitos)
 .DESCRIPTION
@@ -37,7 +37,7 @@ $EnvExample = Join-Path $BaseDir ".env.example"
 # VISUAL C++ RUNTIME (necessario para mysqld.exe e php.exe)
 # ==============================================================================
 function Test-VcRuntime() {
-    $required = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+    $required = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_atomic_wait.dll")
     foreach ($dll in $required) {
         $local = Join-Path $RuntimeMysql "bin\$dll"
         $system = Join-Path $env:SystemRoot "System32\$dll"
@@ -207,7 +207,7 @@ if (-not (Test-Path $myIni)) {
     $myIni = Join-Path $RuntimeMysql "my-default.ini"
 }
 
-$serverArgs = @("--defaults-file=$myIni", "--port=$dbPort", "--bind-address=127.0.0.1", "--datadir=$DataDir", "--console")
+$serverArgs = @("--defaults-file=$myIni", "--basedir=$RuntimeMysql", "--port=$dbPort", "--bind-address=127.0.0.1", "--mysqlx=OFF", "--datadir=$DataDir", "--console")
 $mysqlProcess = Start-Process -FilePath $MysqldExe -ArgumentList $serverArgs -NoNewWindow -PassThru
 
 # Aguardar ativamente a disponibilidade do MySQL
@@ -242,9 +242,9 @@ GRANT ALL PRIVILEGES ON site_gerencial.* TO 'site_gerencial_admin'@'127.0.0.1';
 FLUSH PRIVILEGES;
 "@
     $sqlTmp = Join-Path $BaseDir "storage\app\.init_provision.sql"
-    Set-Content -Path $sqlTmp -Value $sqlCommands -Encoding UTF8
+    [System.IO.File]::WriteAllText($sqlTmp, $sqlCommands, (New-Object System.Text.UTF8Encoding $false))
 
-    $sqlProc = Start-Process -FilePath $MysqlExe -ArgumentList @("--host=127.0.0.1", "--port=$dbPort", "--user=root") -StandardInputPath $sqlTmp -NoNewWindow -Wait -PassThru
+    $sqlProc = Start-Process -FilePath $MysqlExe -ArgumentList @("--host=127.0.0.1", "--port=$dbPort", "--user=root") -RedirectStandardInput $sqlTmp -NoNewWindow -Wait -PassThru
     Remove-Item -Force $sqlTmp -ErrorAction SilentlyContinue
 
     if ($sqlProc.ExitCode -ne 0) {
@@ -253,19 +253,31 @@ FLUSH PRIVILEGES;
 
     # 4. Geração do .env
     Set-BootstrapState "GENERATING_ENVIRONMENT"
-    if (-not (Test-Path $EnvFile)) {
-        Copy-Item -Path $EnvExample -Destination $EnvFile -Force
-    }
+    # Sempre parte do modelo limpo: as credenciais do banco recem-criado precisam ser consistentes com o .env
+    Copy-Item -Path $EnvExample -Destination $EnvFile -Force
 
     # Atualiza configurações no .env
     $envContent = Get-Content $EnvFile -Raw
-    $envContent = $envContent -replace 'DB_PORT=.*', "DB_PORT=$dbPort"
-    $envContent = $envContent -replace 'DB_USERNAME=.*', "DB_USERNAME=site_gerencial_app"
-    $envContent = $envContent -replace 'DB_PASSWORD=.*', "DB_PASSWORD=$appPassword"
-    $envContent = $envContent -replace 'DB_DATABASE=.*', "DB_DATABASE=site_gerencial"
-    $envContent = $envContent -replace 'APP_URL=.*', "APP_URL=http://localhost:$webPort"
-    $envContent = $envContent -replace 'APP_PORT=.*', "APP_PORT=$webPort"
-    Set-Content -Path $EnvFile -Value $envContent -Encoding UTF8
+    function Set-EnvValue([string]$Content, [string]$Key, [string]$Value) {
+        $pattern = "(?m)^[ \t]*#?[ \t]*$([regex]::Escape($Key))=.*\r?$"
+        $line = "$Key=$Value"
+        if ($Content -match $pattern) {
+            return ([regex]::new($pattern)).Replace($Content, $line.Replace('$', '$$'), 1)
+        }
+        return ($Content.TrimEnd() + "`r`n" + $line + "`r`n")
+    }
+    $envContent = Set-EnvValue $envContent "APP_NAME" '"Site Gerencial"'
+    $envContent = Set-EnvValue $envContent "APP_ENV" "production"
+    $envContent = Set-EnvValue $envContent "APP_DEBUG" "false"
+    $envContent = Set-EnvValue $envContent "APP_URL" "http://127.0.0.1:$webPort"
+    $envContent = Set-EnvValue $envContent "APP_PORT" "$webPort"
+    $envContent = Set-EnvValue $envContent "DB_CONNECTION" "mysql"
+    $envContent = Set-EnvValue $envContent "DB_HOST" "127.0.0.1"
+    $envContent = Set-EnvValue $envContent "DB_PORT" "$dbPort"
+    $envContent = Set-EnvValue $envContent "DB_DATABASE" "site_gerencial"
+    $envContent = Set-EnvValue $envContent "DB_USERNAME" "site_gerencial_app"
+    $envContent = Set-EnvValue $envContent "DB_PASSWORD" ('"' + $appPassword + '"')
+    [System.IO.File]::WriteAllText($EnvFile, $envContent, (New-Object System.Text.UTF8Encoding $false))
 
     # Restringe permissão NTFS no .env
     try { icacls $EnvFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null } catch {}
@@ -278,7 +290,7 @@ port=$dbPort
 user=site_gerencial_admin
 password="$adminPassword"
 "@
-    Set-Content -Path $adminCnf -Value $adminCnfContent -Encoding UTF8
+    [System.IO.File]::WriteAllText($adminCnf, $adminCnfContent, (New-Object System.Text.UTF8Encoding $false))
     try { icacls $adminCnf /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null } catch {}
 
     # 5. Execução de Migrations e Otimização

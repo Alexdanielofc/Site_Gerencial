@@ -9,7 +9,7 @@ $defaultDump = file_exists($portableDump) ? $portableDump : (file_exists('C:\\to
 $defaultMysql = file_exists($portableMysql) ? $portableMysql : (file_exists('C:\\tools\\mysql\\current\\bin\\mysql.exe') ? 'C:\\tools\\mysql\\current\\bin\\mysql.exe' : 'mysql');
 
 return [
-    'path' => env('BACKUP_PATH', base_path('backups')),
+    'path' => env('BACKUP_PATH') ?: base_path('backups'),
     'mysqldump_path' => env('MYSQLDUMP_PATH', $defaultDump),
     'mysql_path' => env('MYSQL_PATH', $defaultMysql),
     'timeout' => (int) env('BACKUP_TIMEOUT', 300),

@@ -9,7 +9,8 @@
 
 [CmdletBinding()]
 param(
-    [string]$BaseDir = ""
+    [string]$BaseDir = "",
+    [switch]$NoBrowser
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,6 +32,23 @@ $RuntimeMysql = Join-Path $BaseDir "runtime\mysql"
 $RuntimePhp = Join-Path $BaseDir "runtime\php"
 $MysqldExe = Join-Path $RuntimeMysql "bin\mysqld.exe"
 $PhpExe = Join-Path $RuntimePhp "php.exe"
+
+# Se qualquer etapa da inicializacao falhar, desfaz o que ja foi iniciado (sem deixar processos orfaos)
+$mysqlProcess = $null
+$webProcess = $null
+$AdminCnfFile = Join-Path $BaseDir "storage\app\.mysql-maintenance.cnf"
+trap {
+    $err = $_
+    Get-CimInstance Win32_Process -Filter "Name='php.exe'" | Where-Object { $_.ExecutablePath -ieq $PhpExe } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    if ($mysqlProcess -and -not $mysqlProcess.HasExited) {
+        $mysqladminExe = Join-Path $RuntimeMysql "bin\mysqladmin.exe"
+        if (Test-Path -LiteralPath $AdminCnfFile) { & $mysqladminExe "--defaults-file=$AdminCnfFile" shutdown 2>$null | Out-Null }
+        if (-not $mysqlProcess.WaitForExit(20000)) { Stop-Process -Id $mysqlProcess.Id -Force -ErrorAction SilentlyContinue }
+    }
+    Remove-Item -Force $MysqlPidFile, $WebPidFile -ErrorAction SilentlyContinue
+    Write-Host ("ERRO: " + $err.Exception.Message) -ForegroundColor Red
+    exit 1
+}
 
 # ==============================================================================
 # 1. VERIFICAÇÕES PRÉ-VOO
@@ -168,8 +186,8 @@ function Wait-Http([int]$Port, [int]$TimeoutSeconds = 30) {
             $res.Close()
             return $true
         } catch [System.Net.WebException] {
-            if ($_.Response) {
-                $_.Response.Close()
+            if ($_.Exception.Response) {
+                $_.Exception.Response.Close()
                 return $true
             }
         } catch {}
@@ -204,6 +222,8 @@ $mysqlArgs = @(
     "--defaults-file=$myIni",
     "--port=$dbPort",
     "--bind-address=127.0.0.1",
+    "--mysqlx=OFF",
+    "--basedir=$RuntimeMysql",
     "--datadir=$dataDir",
     "--console"
 )
@@ -273,4 +293,6 @@ Write-Host "  URL: http://127.0.0.1:$webPort" -ForegroundColor Green
 Write-Host "==========================================================" -ForegroundColor Green
 
 # Abre o navegador
-Start-Process "http://127.0.0.1:$webPort"
+if (-not $NoBrowser) {
+    Start-Process "http://127.0.0.1:$webPort"
+}

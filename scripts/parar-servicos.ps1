@@ -31,6 +31,7 @@ $AdminCnf = Join-Path $BaseDir "storage\app\.mysql-maintenance.cnf"
 $MysqlAdminExe = Join-Path $BaseDir "runtime\mysql\bin\mysqladmin.exe"
 $ExpectedDataDir = Join-Path $BaseDir "data\mysql"
 $ExpectedMysqldExe = Join-Path $BaseDir "runtime\mysql\bin\mysqld.exe"
+$ExpectedPhpExe = Join-Path $BaseDir "runtime\php\php.exe"
 
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "  Encerrando servicos do Site Gerencial..." -ForegroundColor Cyan
@@ -40,11 +41,17 @@ Write-Host "==========================================================" -Foregro
 if (Test-Path $WebPidFile) {
     $webPid = [int](Get-Content $WebPidFile -Raw).Trim()
     $webProc = Get-Process -Id $webPid -ErrorAction SilentlyContinue
-    if ($webProc) {
+    if ($webProc -and $webProc.Path -ieq $ExpectedPhpExe) {
         Write-Host "Encerrando servidor web (PID: $webPid)..." -ForegroundColor Yellow
         Stop-Process -Id $webPid -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -Force $WebPidFile -ErrorAction SilentlyContinue
+}
+
+# 1b. Encerrar o php.exe filho do artisan serve (somente executaveis do runtime DESTA instalacao)
+Get-CimInstance Win32_Process -Filter "Name='php.exe'" | Where-Object { $_.ExecutablePath -ieq $ExpectedPhpExe } | ForEach-Object {
+    Write-Host "Encerrando processo PHP da instalacao (PID: $($_.ProcessId))..." -ForegroundColor Yellow
+    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
 }
 
 # 2. Desligar MySQL Server
