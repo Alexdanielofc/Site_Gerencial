@@ -127,12 +127,22 @@ function Check-And-Acquire-Lock() {
                 if ($proc -and $proc.ProcessName -match "php") { $webRunning = $true }
             }
 
-            if ($mysqlRunning -or $webRunning) {
-                throw "Uma instância do Site Gerencial já está em execução neste computador (MySQL PID: $mysqlPid, Web PID: $webPid)."
+            if ($mysqlRunning -and $webRunning) {
+                Write-Host "O Site Gerencial ja esta em execucao (MySQL PID: $mysqlPid, Web PID: $webPid)." -ForegroundColor Green
+                Write-Host "Abrindo o sistema no navegador em http://127.0.0.1:$($lockData.bound_web_port)..." -ForegroundColor Cyan
+                if (-not $NoBrowser) {
+                    Start-Process "http://127.0.0.1:$($lockData.bound_web_port)"
+                }
+                exit 0
             }
 
-            Write-Host "[RECUPERAÇÃO] Stale lock detectado de execução anterior interrompida. Limpando lock antigo..." -ForegroundColor Yellow
-            Remove-Item -Force $LockFile
+            if ($mysqlRunning -or $webRunning) {
+                Write-Host "[RECUPERACAO] Estado parcial detectado. Reiniciando servicos de forma limpa..." -ForegroundColor Yellow
+                & "$PSScriptRoot\parar-servicos.ps1" -BaseDir $BaseDir
+            } else {
+                Write-Host "[RECUPERACAO] Stale lock detectado de execucao anterior interrompida. Limpando lock antigo..." -ForegroundColor Yellow
+                Remove-Item -Force $LockFile -ErrorAction SilentlyContinue
+            }
         } catch {
             if ($_.Exception.Message -match "já está em execução") {
                 throw $_

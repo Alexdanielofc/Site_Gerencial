@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Montador Completo do Pacote PortÃ¡til Site Gerencial (ProduÃ§Ã£o)
 .DESCRIPTION
@@ -289,6 +289,11 @@ foreach ($dir in $appDirs) {
         Copy-Item -Recurse -Force $src $dst
     }
 }
+
+# Remover artefatos de desenvolvimento do Vite que impedem o carregamento do CSS/JS compilado
+Remove-Item -Force (Join-Path $AppTargetDir "public\hot") -ErrorAction SilentlyContinue
+Remove-Item -Force (Join-Path $AppTargetDir "public\fonts-manifest.dev.json") -ErrorAction SilentlyContinue
+Remove-Item -Force (Join-Path $AppTargetDir "bootstrap\cache\*.php") -ErrorAction SilentlyContinue
 
 # Criar vendor de produÃ§Ã£o limpo
 Write-Host "Preparando vendor de produÃ§Ã£o..." -ForegroundColor Yellow

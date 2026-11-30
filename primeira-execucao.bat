@@ -29,7 +29,7 @@ if %ERRORLEVEL% NEQ 0 (
 echo.
 echo ==========================================================
 echo [SUCESSO] O sistema foi configurado com sucesso!
-echo Agora voce pode usar o arquivo "iniciar.bat" normalmente.
+echo Prosseguindo automaticamente para a inicializacao...
 echo ==========================================================
 echo.
-pause
+exit /b 0

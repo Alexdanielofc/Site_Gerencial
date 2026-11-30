@@ -48,6 +48,11 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo.
-echo Pressione qualquer tecla ou use "parar.bat" para encerrar os servicos.
+echo ===================================================
+echo   O Site Gerencial esta ativo no seu navegador!
+echo   - Para reabrir a tela, basta clicar no atalho novamente.
+echo   - Para DESLIGAR o sistema e o banco, pressione qualquer
+echo     tecla nesta janela ou execute "parar.bat".
+echo ===================================================
 pause > nul
 call "%BASE_DIR%\parar.bat"
