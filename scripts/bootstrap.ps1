@@ -9,11 +9,18 @@
 
 [CmdletBinding()]
 param(
-    [string]$BaseDir = (Resolve-Path "$PSScriptRoot\..").Path
+    [string]$BaseDir = ""
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+if ([string]::IsNullOrWhiteSpace($BaseDir)) {
+    $BaseDir = (Resolve-Path "$PSScriptRoot\..").Path
+} else {
+    $BaseDir = $BaseDir.Trim('"', "'").TrimEnd('\', '/')
+    $BaseDir = [System.IO.Path]::GetFullPath($BaseDir)
+}
 
 $StateFile = Join-Path $BaseDir "storage\app\.bootstrap-state.json"
 $DataDir = Join-Path $BaseDir "data\mysql"
@@ -27,10 +34,10 @@ $EnvFile = Join-Path $BaseDir ".env"
 $EnvExample = Join-Path $BaseDir ".env.example"
 
 # Validar existência dos runtimes
-if (-not (Test-Path $MysqldExe)) {
+if (-not (Test-Path -LiteralPath $MysqldExe)) {
     throw "Executável MySQL não encontrado em: $MysqldExe. Certifique-se de que o runtime portátil foi extraído."
 }
-if (-not (Test-Path $PhpExe)) {
+if (-not (Test-Path -LiteralPath $PhpExe)) {
     throw "Executável PHP não encontrado em: $PhpExe. Certifique-se de que o runtime portátil foi extraído."
 }
 

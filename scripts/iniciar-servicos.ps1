@@ -9,11 +9,18 @@
 
 [CmdletBinding()]
 param(
-    [string]$BaseDir = (Resolve-Path "$PSScriptRoot\..").Path
+    [string]$BaseDir = ""
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+if ([string]::IsNullOrWhiteSpace($BaseDir)) {
+    $BaseDir = (Resolve-Path "$PSScriptRoot\..").Path
+} else {
+    $BaseDir = $BaseDir.Trim('"', "'").TrimEnd('\', '/')
+    $BaseDir = [System.IO.Path]::GetFullPath($BaseDir)
+}
 
 $LockFile = Join-Path $BaseDir "storage\framework\locks\instance.lock"
 $PidDir = Join-Path $BaseDir "storage\framework\pids"

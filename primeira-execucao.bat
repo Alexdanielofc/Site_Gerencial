@@ -3,6 +3,7 @@ setlocal enabledelayedexpansion
 title Site Gerencial - Primeira Execucao
 
 set "BASE_DIR=%~dp0"
+if "%BASE_DIR:~-1%"=="\" set "BASE_DIR=%BASE_DIR:~0,-1%"
 cd /d "%BASE_DIR%"
 
 echo ==========================================================
@@ -13,7 +14,7 @@ echo Inicializando componentes portateis...
 echo Por favor, aguarde alguns instantes.
 echo.
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%BASE_DIR%scripts\bootstrap.ps1" -BaseDir "%BASE_DIR%"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%BASE_DIR%\scripts\bootstrap.ps1" -BaseDir "%BASE_DIR%"
 
 if %ERRORLEVEL% NEQ 0 (
     echo.

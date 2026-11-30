@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Montador Completo do Pacote PortÃ¡til Site Gerencial (ProduÃ§Ã£o)
 .DESCRIPTION
@@ -317,12 +317,13 @@ if (Test-Path $DistFolder) {
 }
 Move-Item -Path $AppTargetDir -Destination $DistFolder -Force
 
-Write-Host "Etapa 6/7: Compactando distribuiÃ§Ã£o em $DistZip..." -ForegroundColor Cyan
+Write-Host "Etapa 6/7: Compactando distribuição em $DistZip..." -ForegroundColor Cyan
 if (Test-Path $DistZip) {
     Remove-Item -Force $DistZip
 }
 
-Compress-Archive -Path "$DistFolder\*" -DestinationPath $DistZip -CompressionLevel Optimal -Force
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($DistFolder, $DistZip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
 Write-Host "Etapa 7/7: Limpando arquivos temporÃ¡rios..." -ForegroundColor Cyan
 Remove-Item -Recurse -Force $TempBuildDir -ErrorAction SilentlyContinue

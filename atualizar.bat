@@ -2,6 +2,7 @@
 setlocal EnableExtensions EnableDelayedExpansion
 chcp 65001 > nul
 set "BASE_DIR=%~dp0"
+if "%BASE_DIR:~-1%"=="\" set "BASE_DIR=%BASE_DIR:~0,-1%"
 cd /d "%BASE_DIR%"
 
 echo ==========================================================
@@ -16,7 +17,7 @@ if not exist "!UPDATE_ZIP!" (
     exit /b 1
 )
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%BASE_DIR%scripts\atualizar.ps1" -UpdateZip "!UPDATE_ZIP!" -BaseDir "%BASE_DIR%"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%BASE_DIR%\scripts\atualizar.ps1" -UpdateZip "!UPDATE_ZIP!" -BaseDir "%BASE_DIR%"
 
 if %ERRORLEVEL% NEQ 0 (
     echo.
