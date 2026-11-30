@@ -18,10 +18,20 @@ if (-not (Test-Path -LiteralPath $backupScript)) {
     throw "O script backup.bat nao foi encontrado em: $ProjectDir"
 }
 
+$currentUser = $env:USERNAME
+if ([string]::IsNullOrWhiteSpace($currentUser)) {
+    try {
+        $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+    } catch {}
+}
+if ([string]::IsNullOrWhiteSpace($currentUser)) {
+    $currentUser = (whoami).Trim()
+}
+
 $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"`"$backupScript`" auto`"" -WorkingDirectory $ProjectDir
 $trigger = New-ScheduledTaskTrigger -Daily -At $Horario
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
+$principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
 
 Register-ScheduledTask `
     -TaskName $TaskName `
@@ -45,4 +55,4 @@ Write-Host "  - Caminho (TaskPath): $($task.TaskPath)"
 Write-Host "  - Estado: $($task.State)"
 Write-Host "  - Horario diario: $Horario (com StartWhenAvailable ativo)"
 Write-Host "  - Proxima execucao: $($info.NextRunTime)"
-Write-Host "  - Usuario executor: $($env:USERNAME)"
+Write-Host "  - Usuario executor: $currentUser"

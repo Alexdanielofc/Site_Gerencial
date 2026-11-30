@@ -500,6 +500,8 @@ class BackupRunner
             'TEMP' => (string) (getenv('TEMP') ?: sys_get_temp_dir()),
             'TMP' => (string) (getenv('TMP') ?: sys_get_temp_dir()),
             'USERPROFILE' => (string) (getenv('USERPROFILE') ?: ''),
+            'USERNAME' => (string) (getenv('USERNAME') ?: get_current_user()),
+            'USERDOMAIN' => (string) (getenv('USERDOMAIN') ?: ''),
             'LOCALAPPDATA' => (string) (getenv('LOCALAPPDATA') ?: ''),
             'APPDATA' => (string) (getenv('APPDATA') ?: ''),
             'SYSTEMDRIVE' => (string) (getenv('SYSTEMDRIVE') ?: 'C:'),
