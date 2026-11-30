@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Montador Completo do Pacote PortÃ¡til Site Gerencial (ProduÃ§Ã£o)
 .DESCRIPTION
@@ -335,6 +335,8 @@ $rootFiles = @(
     "primeira-execucao.bat",
     "backup.bat",
     "atualizar.bat",
+    "agendar-backup.bat",
+    "remover-agendamento.bat",
     "criar-atalho.bat"
 )
 foreach ($file in $rootFiles) {
