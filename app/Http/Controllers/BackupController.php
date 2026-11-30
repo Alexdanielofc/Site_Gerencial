@@ -29,10 +29,76 @@ class BackupController extends Controller
         return view('modules.backup.settings', [
             'backups' => $backups,
             'settings' => $settings,
+            'effectiveBackupPath' => BackupSettings::effectiveBackupPath(),
+            'defaultBackupPath' => (string) config('backup.path', base_path('backups')),
             'totalFormatted' => $totalFormatted,
             'restoreEnabled' => $restoreEnabled,
             'lastRestore' => $lastRestore,
         ]);
+    }
+
+    public function updatePrimaryPath(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'primary_backup_path' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $path = trim((string) ($validated['primary_backup_path'] ?? ''));
+
+        if ($path !== '') {
+            if (! is_dir($path)) {
+                @mkdir($path, 0755, true);
+            }
+            if (! is_dir($path) || ! is_writable($path)) {
+                return redirect()
+                    ->route('backup.settings')
+                    ->with('error', 'A pasta informada não existe ou não possui permissão de escrita.');
+            }
+        }
+
+        BackupSettings::save([
+            'primary_backup_path' => $path !== '' ? $path : null,
+        ]);
+
+        return redirect()
+            ->route('backup.settings')
+            ->with('success', $path !== '' ? 'Pasta de backups locais atualizada com sucesso.' : 'Pasta de backups restaurada para o padrão.');
+    }
+
+    public function activateSchedule(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'schedule_time' => ['required', 'string', 'regex:/^(?:[01]\d|2[0-3]):[0-5]\d$/'],
+        ], [
+            'schedule_time.regex' => 'Informe um horário válido no formato HH:MM (ex: 20:00).',
+        ]);
+
+        $result = BackupSettings::activateSchedule($validated['schedule_time']);
+
+        if (! $result['success']) {
+            return redirect()
+                ->route('backup.settings')
+                ->with('error', $result['message']);
+        }
+
+        return redirect()
+            ->route('backup.settings')
+            ->with('success', $result['message']);
+    }
+
+    public function removeSchedule(): RedirectResponse
+    {
+        $result = BackupSettings::removeSchedule();
+
+        if (! $result['success']) {
+            return redirect()
+                ->route('backup.settings')
+                ->with('error', $result['message']);
+        }
+
+        return redirect()
+            ->route('backup.settings')
+            ->with('success', $result['message']);
     }
 
     public function run(): RedirectResponse
@@ -118,7 +184,7 @@ class BackupController extends Controller
             abort(404);
         }
 
-        $backupDir = (string) config('backup.path', base_path('backups'));
+        $backupDir = BackupSettings::effectiveBackupPath();
         $target = rtrim($backupDir, '/\\').DIRECTORY_SEPARATOR.$file;
 
         if (! is_file($target)) {
@@ -151,11 +217,21 @@ class BackupController extends Controller
 
         $request->validate([
             'confirm_text' => ['required', 'string'],
+            'restore_password' => ['required', 'string'],
+        ], [
+            'restore_password.required' => 'Informe a senha de autorização do administrador para restaurar.',
         ]);
 
         if (trim($request->input('confirm_text')) !== 'RESTAURAR') {
-            return back()->withErrors([
+            return back()->withInput($request->except('restore_password'))->withErrors([
                 'confirm_text' => 'Você deve digitar exatamente a palavra RESTAURAR em maiúsculas para confirmar.',
+            ]);
+        }
+
+        $expectedPassword = (string) config('backup.restore_password', 'adminaprova');
+        if ($request->input('restore_password') !== $expectedPassword) {
+            return back()->withInput($request->except('restore_password'))->withErrors([
+                'restore_password' => 'Senha de autorização incorreta. Solicite a senha ao responsável pelo sistema.',
             ]);
         }
 

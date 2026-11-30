@@ -30,7 +30,7 @@ class BackupRunner
         $host = (string) config("database.connections.{$connection}.host", '127.0.0.1');
         $port = (string) config("database.connections.{$connection}.port", '3306');
 
-        $backupDir = (string) config('backup.path', base_path('backups'));
+        $backupDir = BackupSettings::effectiveBackupPath();
         if (! is_dir($backupDir)) {
             @mkdir($backupDir, 0755, true);
         }
@@ -195,7 +195,7 @@ class BackupRunner
      */
     public static function list(): array
     {
-        $backupDir = (string) config('backup.path', base_path('backups'));
+        $backupDir = BackupSettings::effectiveBackupPath();
         if (! is_dir($backupDir)) {
             return [];
         }
@@ -310,7 +310,7 @@ class BackupRunner
             return ['success' => false, 'message' => $msg, 'pre_restore_backup' => null, 'migrate_output' => null];
         }
 
-        $backupDir = (string) config('backup.path', base_path('backups'));
+        $backupDir = BackupSettings::effectiveBackupPath();
         $targetFile = rtrim($backupDir, '/\\').DIRECTORY_SEPARATOR.$filename;
 
         if (! is_file($targetFile)) {

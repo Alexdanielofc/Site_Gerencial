@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Process;
 use Throwable;
 
 class BackupSettings
@@ -13,7 +14,136 @@ class BackupSettings
     }
 
     /**
+     * Retorna o caminho da pasta de backup local efetivamente configurada (customizada ou padrão).
+     */
+    public static function effectiveBackupPath(): string
+    {
+        $settings = self::get();
+        $custom = trim((string) ($settings['primary_backup_path'] ?? ''));
+
+        if ($custom !== '') {
+            return $custom;
+        }
+
+        return (string) config('backup.path', base_path('backups'));
+    }
+
+    /**
+     * Consulta ou registra a tarefa agendada no Windows Task Scheduler.
+     *
+     * @return array{success: bool, active: bool, schedule_time: string, next_run: ?string, message: string}
+     */
+    public static function activateSchedule(string $time = '20:00'): array
+    {
+        if (! preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $time)) {
+            return [
+                'success' => false,
+                'active' => false,
+                'schedule_time' => '20:00',
+                'next_run' => null,
+                'message' => 'Horário inválido. Informe no formato HH:MM (ex: 20:00).',
+            ];
+        }
+
+        try {
+            $script = base_path('scripts/agendar-backup.ps1');
+            $projectDir = base_path();
+
+            $result = Process::timeout(15)
+                ->env(BackupRunner::systemEnvironment())
+                ->run([
+                    'powershell.exe',
+                    '-NoProfile',
+                    '-ExecutionPolicy', 'Bypass',
+                    '-File', $script,
+                    '-Horario', $time,
+                    '-ProjectDir', $projectDir,
+                ]);
+
+            if (! $result->successful()) {
+                $err = trim($result->errorOutput() ?: $result->output());
+
+                return [
+                    'success' => false,
+                    'active' => false,
+                    'schedule_time' => $time,
+                    'next_run' => null,
+                    'message' => 'Falha ao registrar agendamento no Windows: '.($err ?: 'Permissão negada.'),
+                ];
+            }
+
+            self::save([
+                'schedule_time' => $time,
+                'schedule_active' => true,
+            ]);
+
+            return [
+                'success' => true,
+                'active' => true,
+                'schedule_time' => $time,
+                'next_run' => "Diariamente às {$time} (executa ao ligar o PC se estiver desligado no horário)",
+                'message' => "Agendamento diário ativado com sucesso para as {$time}!",
+            ];
+        } catch (Throwable $e) {
+            return [
+                'success' => false,
+                'active' => false,
+                'schedule_time' => $time,
+                'next_run' => null,
+                'message' => 'Erro ao configurar agendamento: '.$e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Remove a tarefa agendada do Windows Task Scheduler.
+     *
+     * @return array{success: bool, message: string}
+     */
+    public static function removeSchedule(): array
+    {
+        try {
+            $script = base_path('scripts/remover-agendamento.ps1');
+
+            $result = Process::timeout(15)
+                ->env(BackupRunner::systemEnvironment())
+                ->run([
+                    'powershell.exe',
+                    '-NoProfile',
+                    '-ExecutionPolicy', 'Bypass',
+                    '-File', $script,
+                ]);
+
+            self::save([
+                'schedule_active' => false,
+            ]);
+
+            if (! $result->successful()) {
+                $err = trim($result->errorOutput() ?: $result->output());
+
+                return [
+                    'success' => false,
+                    'message' => 'Falha ao remover agendamento: '.($err ?: 'Erro desconhecido.'),
+                ];
+            }
+
+            return [
+                'success' => true,
+                'message' => 'Agendamento diário removido com sucesso.',
+            ];
+        } catch (Throwable $e) {
+            return [
+                'success' => false,
+                'message' => 'Erro ao remover agendamento: '.$e->getMessage(),
+            ];
+        }
+    }
+
+    /**
      * @return array{
+     *     primary_backup_path: ?string,
+     *     schedule_time: string,
+     *     schedule_active: bool,
      *     extra_destination_path: ?string,
      *     last_test_at: ?string,
      *     last_test_status: ?string,
@@ -26,6 +156,9 @@ class BackupSettings
     public static function get(): array
     {
         $defaults = [
+            'primary_backup_path' => null,
+            'schedule_time' => '20:00',
+            'schedule_active' => false,
             'extra_destination_path' => null,
             'last_test_at' => null,
             'last_test_status' => null,

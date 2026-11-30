@@ -18,7 +18,7 @@ class BackupStatus
 
     public static function latest(): ?Carbon
     {
-        $path = (string) config('backup.path', base_path('backups'));
+        $path = BackupSettings::effectiveBackupPath();
 
         if ($path === '' || ! is_dir($path)) {
             return null;

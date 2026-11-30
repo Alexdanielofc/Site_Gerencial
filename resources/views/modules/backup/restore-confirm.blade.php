@@ -40,18 +40,37 @@
 
                     <div>
                         <label for="confirm_text" class="block text-sm font-medium text-ink">
-                            Para confirmar, digite <span class="font-mono font-bold text-red6">RESTAURAR</span> no campo abaixo:
+                            1. Para confirmar, digite <span class="font-mono font-bold text-red6">RESTAURAR</span> no campo abaixo:
                         </label>
                         <input
                             type="text"
                             id="confirm_text"
                             name="confirm_text"
+                            value="{{ old('confirm_text') }}"
                             autocomplete="off"
                             required
                             placeholder="Digite RESTAURAR"
                             class="mt-1 block w-full rounded-md border border-line bg-surface-1 px-3 py-2 text-sm font-mono text-ink shadow-sm uppercase placeholder:text-ink-muted focus:border-red6 focus:outline-none focus:ring-1 focus:ring-red6"
                         />
                         @error('confirm_text')
+                            <p class="mt-1 text-xs text-red6">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
+                        <label for="restore_password" class="block text-sm font-medium text-ink">
+                            2. Senha de autorização do responsável pelo sistema:
+                        </label>
+                        <input
+                            type="password"
+                            id="restore_password"
+                            name="restore_password"
+                            autocomplete="off"
+                            required
+                            placeholder="Informe a senha de autorização"
+                            class="mt-1 block w-full rounded-md border border-line bg-surface-1 px-3 py-2 text-sm text-ink shadow-sm placeholder:text-ink-muted focus:border-red6 focus:outline-none focus:ring-1 focus:ring-red6"
+                        />
+                        @error('restore_password')
                             <p class="mt-1 text-xs text-red6">{{ $message }}</p>
                         @enderror
                     </div>

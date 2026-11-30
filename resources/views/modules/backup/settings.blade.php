@@ -83,6 +83,90 @@
             </x-card>
         @endif
 
+        {{-- Agendamento Diário e Pasta Principal de Backups --}}
+        <x-card size="lg">
+            <div class="flex flex-col gap-6">
+                <div class="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
+                    <div>
+                        <h2 class="text-lg font-semibold">Agendamento Automático e Pasta Principal</h2>
+                        <p class="mt-1 text-sm text-ink-soft">
+                            Configure o horário do backup diário automático (se o PC estiver desligado no horário, o Windows executa assim que ligar) e a pasta local onde os arquivos são salvos.
+                        </p>
+                    </div>
+                    <div>
+                        @if (! empty($settings['schedule_active']))
+                            <span class="inline-flex items-center gap-1.5 rounded-full border border-grn2 bg-grn1 px-3 py-1 text-xs font-semibold text-grn7">
+                                <span class="size-2 rounded-full bg-grn6"></span>
+                                Agendado diariamente às {{ $settings['schedule_time'] ?? '20:00' }}
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1.5 rounded-full border border-amb2 bg-amb1 px-3 py-1 text-xs font-semibold text-amb7">
+                                <span class="size-2 rounded-full bg-amb6"></span>
+                                Agendamento inativo
+                            </span>
+                        @endif
+                    </div>
+                </div>
+
+                {{-- 1. Controles do Agendamento Diário --}}
+                <div class="flex flex-col gap-3 rounded-lg border border-line bg-surface-2 p-4 sm:flex-row sm:items-end sm:justify-between">
+                    <form action="{{ route('backup.schedule.activate') }}" method="POST" class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                        @csrf
+                        <div>
+                            <label for="schedule_time" class="block text-sm font-medium text-ink">
+                                Horário do backup diário
+                            </label>
+                            <input
+                                type="time"
+                                id="schedule_time"
+                                name="schedule_time"
+                                value="{{ old('schedule_time', $settings['schedule_time'] ?? '20:00') }}"
+                                required
+                                class="mt-1 block w-40 rounded-md border border-line bg-surface-1 px-3 py-2 text-sm font-mono text-ink shadow-sm focus:border-blu6 focus:outline-none focus:ring-1 focus:ring-blu6"
+                            />
+                        </div>
+                        <x-button variant="primary" type="submit">
+                            {{ ! empty($settings['schedule_active']) ? 'Atualizar horário do agendamento' : 'Ativar agendamento diário' }}
+                        </x-button>
+                    </form>
+
+                    @if (! empty($settings['schedule_active']))
+                        <form action="{{ route('backup.schedule.remove') }}" method="POST" onsubmit="return confirm('Deseja remover o agendamento automático diário?')">
+                            @csrf
+                            @method('DELETE')
+                            <x-button variant="secondary" type="submit">
+                                <span class="text-red6">Remover agendamento</span>
+                            </x-button>
+                        </form>
+                    @endif
+                </div>
+
+                {{-- 2. Pasta Principal de Backups Locais --}}
+                <form action="{{ route('backup.primary.update') }}" method="POST" class="flex flex-col gap-3">
+                    @csrf
+                    @method('PUT')
+                    <div>
+                        <label for="primary_backup_path" class="block text-sm font-medium text-ink">
+                            Pasta principal dos backups locais <span class="text-xs font-normal text-ink-soft">(Padrão: {{ $defaultBackupPath }})</span>
+                        </label>
+                        <div class="mt-1 flex flex-col gap-3 sm:flex-row">
+                            <input
+                                type="text"
+                                id="primary_backup_path"
+                                name="primary_backup_path"
+                                value="{{ old('primary_backup_path', $settings['primary_backup_path'] ?? $defaultBackupPath) }}"
+                                placeholder="{{ $defaultBackupPath }}"
+                                class="block w-full rounded-md border border-line bg-surface-1 px-3 py-2 text-sm text-ink shadow-sm placeholder:text-ink-muted focus:border-blu6 focus:outline-none focus:ring-1 focus:ring-blu6"
+                            />
+                            <div class="flex shrink-0 items-center gap-2">
+                                <x-button variant="primary" type="submit">Salvar pasta</x-button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </x-card>
+
         {{-- Configuração de Destino Secundário --}}
         <x-card size="lg">
             <div class="flex flex-col gap-5">
@@ -178,7 +262,7 @@
                     <div>
                         <h2 class="text-lg font-semibold">Backups Locais Armazenados</h2>
                         <p class="text-sm text-ink-soft">
-                            Pasta: <code class="rounded bg-surface-2 px-1.5 py-0.5 text-xs">{{ config('backup.path') }}</code>
+                            Pasta ativa: <code class="rounded bg-surface-2 px-1.5 py-0.5 text-xs">{{ $effectiveBackupPath }}</code>
                         </p>
                     </div>
                     <span class="text-xs text-ink-muted">Retenção padrão: 30 backups mais recentes</span>

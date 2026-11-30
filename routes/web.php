@@ -72,6 +72,9 @@ Route::prefix('modulos')->group(function (): void {
 Route::prefix('configuracoes')->group(function (): void {
     Route::get('/backup', [BackupController::class, 'index'])->name('backup.settings');
     Route::post('/backup/executar', [BackupController::class, 'run'])->name('backup.run');
+    Route::put('/backup/pasta-local', [BackupController::class, 'updatePrimaryPath'])->name('backup.primary.update');
+    Route::post('/backup/agendamento', [BackupController::class, 'activateSchedule'])->name('backup.schedule.activate');
+    Route::delete('/backup/agendamento', [BackupController::class, 'removeSchedule'])->name('backup.schedule.remove');
     Route::put('/backup/destino', [BackupController::class, 'updateExtraDestination'])->name('backup.extra.update');
     Route::post('/backup/destino/testar', [BackupController::class, 'testExtraDestination'])->name('backup.extra.test');
     Route::delete('/backup/destino', [BackupController::class, 'removeExtraDestination'])->name('backup.extra.remove');

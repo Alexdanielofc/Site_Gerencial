@@ -235,7 +235,14 @@ it('allows database restore when enabled, enforcing typing RESTAURAR and creatin
     // 3. Reject if confirm_text is not 'RESTAURAR'
     $this->post(route('backup.restore', ['file' => $filename]), [
         'confirm_text' => 'sim',
+        'restore_password' => 'adminaprova',
     ])->assertSessionHasErrors('confirm_text');
+
+    // 3b. Reject if restore_password is wrong
+    $this->post(route('backup.restore', ['file' => $filename]), [
+        'confirm_text' => 'RESTAURAR',
+        'restore_password' => 'errada',
+    ])->assertSessionHasErrors('restore_password');
 
     // 4. Fake both mysqldump (for security backup) and mysql (for restore)
     Process::fake([
@@ -245,6 +252,7 @@ it('allows database restore when enabled, enforcing typing RESTAURAR and creatin
 
     $this->post(route('backup.restore', ['file' => $filename]), [
         'confirm_text' => 'RESTAURAR',
+        'restore_password' => 'adminaprova',
     ])->assertRedirect(route('backup.settings'))
         ->assertSessionHas('success');
 

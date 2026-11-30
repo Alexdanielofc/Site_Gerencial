@@ -18,5 +18,6 @@ return [
     'retention_count' => (int) env('BACKUP_RETENTION_COUNT', 30),
     'info_max_days' => 2,
     'warning_max_days' => 7,
-    'restore_enabled' => filter_var(env('BACKUP_RESTORE_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+    'restore_enabled' => filter_var(env('BACKUP_RESTORE_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+    'restore_password' => (string) env('BACKUP_RESTORE_PASSWORD', 'adminaprova'),
 ];

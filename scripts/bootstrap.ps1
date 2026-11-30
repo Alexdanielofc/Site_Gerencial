@@ -277,6 +277,8 @@ FLUSH PRIVILEGES;
     $envContent = Set-EnvValue $envContent "DB_DATABASE" "site_gerencial"
     $envContent = Set-EnvValue $envContent "DB_USERNAME" "site_gerencial_app"
     $envContent = Set-EnvValue $envContent "DB_PASSWORD" ('"' + $appPassword + '"')
+    $envContent = Set-EnvValue $envContent "BACKUP_RESTORE_ENABLED" "true"
+    $envContent = Set-EnvValue $envContent "BACKUP_RESTORE_PASSWORD" "adminaprova"
     [System.IO.File]::WriteAllText($EnvFile, $envContent, (New-Object System.Text.UTF8Encoding $false))
 
     # Restringe permissão NTFS no .env
@@ -310,6 +312,31 @@ password="$adminPassword"
     & $PhpExe (Join-Path $BaseDir "artisan") config:clear | Out-Null
     & $PhpExe (Join-Path $BaseDir "artisan") route:clear | Out-Null
     & $PhpExe (Join-Path $BaseDir "artisan") view:clear | Out-Null
+
+    # 6. Agendar Backup Automático Diário às 20:00 e inicializar backup-settings.json
+    try {
+        Write-Host "Configurando agendamento automatico de backup diario (20:00)..." -ForegroundColor Cyan
+        $agendarScript = Join-Path $BaseDir "scripts\agendar-backup.ps1"
+        if (Test-Path -LiteralPath $agendarScript) {
+            & $agendarScript -Horario "20:00" -ProjectDir $BaseDir | Out-Null
+        }
+        $settingsFile = Join-Path $BaseDir "storage\app\backup-settings.json"
+        $initialSettings = @{
+            primary_backup_path = $null
+            schedule_time = "20:00"
+            schedule_active = $true
+            extra_destination_path = $null
+            last_test_at = $null
+            last_test_status = $null
+            last_test_message = $null
+            last_copy_at = $null
+            last_copy_status = $null
+            last_copy_message = $null
+        } | ConvertTo-Json -Depth 3
+        [System.IO.File]::WriteAllText($settingsFile, $initialSettings, (New-Object System.Text.UTF8Encoding $false))
+    } catch {
+        Write-Warning "Nao foi possivel registrar o agendamento automatico no Windows Task Scheduler agora. Voce pode ativa-lo na Central de Backup."
+    }
 
     Set-BootstrapState "READY" @{
         db_port = $dbPort

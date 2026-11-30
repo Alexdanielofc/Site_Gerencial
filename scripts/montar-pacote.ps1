@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Montador Completo do Pacote PortÃ¡til Site Gerencial (ProduÃ§Ã£o)
 .DESCRIPTION

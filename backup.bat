@@ -17,20 +17,14 @@ if "%AUTO_MODE%"=="0" (
     echo.
 )
 
-REM 0) Tentar executar via Laravel Artisan usando runtime portatil ou php do sistema
-set "PHP_BIN="
-if exist "%~dp0runtime\php\php.exe" (
-    set "PHP_BIN=%~dp0runtime\php\php.exe"
-) else (
-    where php >nul 2>&1
-    if !ERRORLEVEL! EQU 0 set "PHP_BIN=php"
-)
-
-if defined PHP_BIN (
+REM 0) Executar via script PowerShell que garante MySQL ativo mesmo se o sistema estiver fechado
+if exist "%~dp0scripts\executar-backup.ps1" (
+    set "BASE_DIR=%~dp0"
+    if "!BASE_DIR:~-1!"=="\" set "BASE_DIR=!BASE_DIR:~0,-1!"
     if "%AUTO_MODE%"=="1" (
-        "%PHP_BIN%" "%~dp0artisan" backup:run --auto >> "%LOG_FILE%" 2>&1
+        powershell.exe -NoProfile -ExecutionPolicy Bypass -File "!BASE_DIR!\scripts\executar-backup.ps1" -BaseDir "!BASE_DIR!" -Auto >> "%LOG_FILE%" 2>&1
     ) else (
-        "%PHP_BIN%" "%~dp0artisan" backup:run
+        powershell.exe -NoProfile -ExecutionPolicy Bypass -File "!BASE_DIR!\scripts\executar-backup.ps1" -BaseDir "!BASE_DIR!"
     )
     if !ERRORLEVEL! EQU 0 goto :Success
     goto :Fail
