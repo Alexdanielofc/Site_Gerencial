@@ -110,25 +110,29 @@ Todas as páginas contam com um indicador no rodapé exibindo a situação do ú
 - **Amarelo**: Entre 3 e 7 dias.
 - **Vermelho**: Mais de 7 dias ou sem backup.
 
-### 5. Restauração pela Interface e Chave de Segurança
-Por segurança estrita contra perda acidental de dados, a restauração via web é **desabilitada por padrão** em todos os ambientes.
+### 5. Restauração pela Interface, Senha Criptografada e Recuperação
+A restauração de backups pela interface web (`BACKUP_RESTORE_ENABLED=true`) exige uma **senha de autorização exclusiva por instalação**, protegida por hash criptográfico (`BACKUP_RESTORE_PASSWORD_HASH` no `.env`, comparada com `hash_equals` e limitada a 5 tentativas a cada 10 minutos). Sem um hash válido configurado no `.env`, a restauração pela interface fica indisponível.
 
-**Para habilitar temporariamente:**
-1. No `.env` (ou `.env.demo`), defina:
-   ```env
-   BACKUP_RESTORE_ENABLED=true
-   ```
-2. Limpe os caches de configuração:
-   ```powershell
-   php artisan config:clear
-   ```
-3. Acesse a Central de Backup (`/configuracoes/backup`), clique em **Restaurar** ao lado do backup desejado e digite a palavra `RESTAURAR` em maiúsculas para confirmar.
-4. O sistema cria automaticamente um backup de segurança (`pre-restauracao_...`), restaura o arquivo e executa as migrações pendentes (`php artisan migrate --force`).
-5. Ao concluir a recuperação, desabilite novamente no `.env`:
-   ```env
-   BACKUP_RESTORE_ENABLED=false
-   ```
-   e execute `php artisan config:clear`.
+- **Na primeira execução (`iniciar.bat` / `bootstrap.ps1`)**:
+  - Uma senha aleatória única (formato `SG-XXXX-XXXX`) é gerada para a instalação.
+  - Apenas o hash SHA-256 é gravado no `.env`.
+  - A senha é exibida uma vez na tela e anotada em **`ficha-do-cliente.txt`** na raiz da pasta. O responsável pela instalação deve guardar a senha nos registros do cliente e **apagar o arquivo `ficha-do-cliente.txt`**.
+- **Por que a senha não pode ser "recuperada", apenas redefinida?**
+  - Como o sistema guarda apenas o hash criptográfico (e nunca a senha em texto puro), não é possível consultar a senha atual.
+- **Como alterar a senha sabendo a atual**:
+  - Na **Central de Backup** (`/configuracoes/backup`), abra **"Alterar senha de restauração"**, informe a senha atual e defina uma nova senha (mínimo de 8 caracteres).
+- **Como redefinir a senha se for perdida**:
+  - No computador onde o sistema está instalado, execute:
+    ```cmd
+    ferramentas\redefinir-senha-restauracao.bat
+    ```
+  - Confirme digitando `SIM`. Uma nova senha aleatória será gerada e exibida **uma única vez**, o hash no `.env` será atualizado, o bloqueio de tentativas será zerado e o evento ficará registrado no log e na Central de Backup (*"Senha de restauração redefinida em dd/mm às hh:mm"*).
+- **Restauração de emergência pelo terminal (sem senha da tela)**:
+  - Execute:
+    ```cmd
+    ferramentas\restaurar.bat
+    ```
+  - Escolha o backup da lista numerada e digite `RESTAURAR`. O script executa o mesmo processo seguro (backup de segurança `pre-restauracao_` validado antes + importação + `migrate --force` depois).
 
 ### 6. Atalho no Desktop com Ícone Personalizado
 Para criar um atalho na Área de Trabalho com o ícone oficial da aplicação:

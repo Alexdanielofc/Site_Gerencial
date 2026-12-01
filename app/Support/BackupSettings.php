@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Throwable;
 
@@ -13,19 +14,119 @@ class BackupSettings
         return storage_path('app/backup-settings.json');
     }
 
+    protected static function passwordStatusPath(): string
+    {
+        return storage_path('app/backup-password-status.json');
+    }
+
     /**
-     * Retorna o caminho da pasta de backup local efetivamente configurada (customizada ou padrão).
+     * Retorna o caminho da pasta de backup local padrão.
      */
     public static function effectiveBackupPath(): string
     {
-        $settings = self::get();
-        $custom = trim((string) ($settings['primary_backup_path'] ?? ''));
+        return (string) config('backup.path', base_path('backups'));
+    }
 
-        if ($custom !== '') {
-            return $custom;
+    public static function hashPassword(string $plainPassword): string
+    {
+        return hash('sha256', $plainPassword);
+    }
+
+    public static function isRestorePasswordConfigured(): bool
+    {
+        $hash = strtolower(trim((string) config('backup.restore_password_hash', '')));
+
+        return (bool) preg_match('/^[a-f0-9]{64}$/', $hash);
+    }
+
+    public static function verifyRestorePassword(string $plainPassword): bool
+    {
+        if (! self::isRestorePasswordConfigured()) {
+            return false;
         }
 
-        return (string) config('backup.path', base_path('backups'));
+        $expectedHash = strtolower(trim((string) config('backup.restore_password_hash', '')));
+        $actualHash = self::hashPassword($plainPassword);
+
+        return hash_equals($expectedHash, $actualHash);
+    }
+
+    /**
+     * @return array{updated_at: ?string, updated_by: ?string, action: ?string}|null
+     */
+    public static function getPasswordStatus(): ?array
+    {
+        $path = self::passwordStatusPath();
+        if (! is_file($path)) {
+            return null;
+        }
+
+        try {
+            $data = json_decode((string) file_get_contents($path), true);
+
+            return is_array($data) ? $data : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    public static function recordPasswordChange(string $action, ?string $actor = null): void
+    {
+        $tz = (string) config('app.timezone', 'America/Sao_Paulo');
+        $now = Carbon::now($tz)->format('d/m/Y \à\s H:i');
+        $user = $actor ?: ((string) (getenv('USERNAME') ?: get_current_user() ?: 'sistema'));
+
+        $payload = [
+            'updated_at' => $now,
+            'updated_by' => $user,
+            'action' => $action,
+        ];
+
+        $path = self::passwordStatusPath();
+        $dir = dirname($path);
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        $tmp = $path.'.tmp.'.uniqid();
+        $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json !== false && file_put_contents($tmp, $json) !== false) {
+            @rename($tmp, $path);
+        }
+
+        Log::warning('Senha de restauração de backup alterada/redefinida.', [
+            'action' => $action,
+            'windows_user' => $user,
+            'timestamp' => $now,
+        ]);
+    }
+
+    public static function persistNewRestorePasswordHash(string $newPlainPassword, string $action = 'alterada', ?string $actor = null, ?string $envPath = null): string
+    {
+        $hash = self::hashPassword($newPlainPassword);
+        config()->set('backup.restore_password_hash', $hash);
+
+        $targetEnv = $envPath ?? base_path('.env');
+        if (is_file($targetEnv) && is_writable($targetEnv)) {
+            $content = (string) file_get_contents($targetEnv);
+            $pattern = '/^[ \t]*#?[ \t]*BACKUP_RESTORE_PASSWORD_HASH=.*$/m';
+            $replacement = "BACKUP_RESTORE_PASSWORD_HASH={$hash}";
+
+            if (preg_match($pattern, $content)) {
+                $content = (string) preg_replace($pattern, $replacement, $content, 1);
+            } else {
+                $content = rtrim($content)."\n{$replacement}\n";
+            }
+
+            // Remover eventual chave legada em texto puro caso exista
+            $content = (string) preg_replace('/^[ \t]*BACKUP_RESTORE_PASSWORD=.*\r?\n?/m', '', $content);
+
+            file_put_contents($targetEnv, $content);
+        }
+
+        self::recordPasswordChange($action, $actor);
+
+        return $hash;
     }
 
     /**

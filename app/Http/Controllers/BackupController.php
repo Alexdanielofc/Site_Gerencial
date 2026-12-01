@@ -7,15 +7,20 @@ use App\Support\BackupSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\View\View;
 
 class BackupController extends Controller
 {
+    public const RESTORE_RATE_LIMIT_KEY = 'backup-restore-attempt';
+
     public function index(): View
     {
         $backups = BackupRunner::list();
         $settings = BackupSettings::get();
-        $restoreEnabled = (bool) config('backup.restore_enabled', false);
+        $restoreEnabled = (bool) config('backup.restore_enabled', true);
+        $passwordConfigured = BackupSettings::isRestorePasswordConfigured();
+        $passwordStatus = BackupSettings::getPasswordStatus();
 
         $totalBytes = array_sum(array_column($backups, 'size_bytes'));
         $totalFormatted = BackupRunner::formatBytes((int) $totalBytes);
@@ -30,39 +35,12 @@ class BackupController extends Controller
             'backups' => $backups,
             'settings' => $settings,
             'effectiveBackupPath' => BackupSettings::effectiveBackupPath(),
-            'defaultBackupPath' => (string) config('backup.path', base_path('backups')),
             'totalFormatted' => $totalFormatted,
-            'restoreEnabled' => $restoreEnabled,
+            'restoreEnabled' => $restoreEnabled && $passwordConfigured,
+            'passwordConfigured' => $passwordConfigured,
+            'passwordStatus' => $passwordStatus,
             'lastRestore' => $lastRestore,
         ]);
-    }
-
-    public function updatePrimaryPath(Request $request): RedirectResponse
-    {
-        $validated = $request->validate([
-            'primary_backup_path' => ['nullable', 'string', 'max:500'],
-        ]);
-
-        $path = trim((string) ($validated['primary_backup_path'] ?? ''));
-
-        if ($path !== '') {
-            if (! is_dir($path)) {
-                @mkdir($path, 0755, true);
-            }
-            if (! is_dir($path) || ! is_writable($path)) {
-                return redirect()
-                    ->route('backup.settings')
-                    ->with('error', 'A pasta informada não existe ou não possui permissão de escrita.');
-            }
-        }
-
-        BackupSettings::save([
-            'primary_backup_path' => $path !== '' ? $path : null,
-        ]);
-
-        return redirect()
-            ->route('backup.settings')
-            ->with('success', $path !== '' ? 'Pasta de backups locais atualizada com sucesso.' : 'Pasta de backups restaurada para o padrão.');
     }
 
     public function activateSchedule(Request $request): RedirectResponse
@@ -99,6 +77,49 @@ class BackupController extends Controller
         return redirect()
             ->route('backup.settings')
             ->with('success', $result['message']);
+    }
+
+    public function updateRestorePassword(Request $request): RedirectResponse
+    {
+        if (! BackupSettings::isRestorePasswordConfigured()) {
+            return redirect()
+                ->route('backup.settings')
+                ->with('error', 'Nenhuma senha de restauração está configurada no sistema. Utilize ferramentas\\redefinir-senha-restauracao.bat para definir uma senha inicial.');
+        }
+
+        if (RateLimiter::tooManyAttempts(self::RESTORE_RATE_LIMIT_KEY, 5)) {
+            $seconds = RateLimiter::availableIn(self::RESTORE_RATE_LIMIT_KEY);
+            $minutes = max(1, (int) ceil($seconds / 60));
+
+            return back()->withErrors([
+                'current_password' => "Muitas tentativas incorretas. Aguarde {$minutes} minuto(s) ou execute ferramentas\\redefinir-senha-restauracao.bat.",
+            ]);
+        }
+
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'new_password' => ['required', 'string', 'min:8', 'confirmed'],
+        ], [
+            'current_password.required' => 'Informe a senha de restauração atual.',
+            'new_password.required' => 'Informe a nova senha de restauração.',
+            'new_password.min' => 'A nova senha deve ter no mínimo 8 caracteres.',
+            'new_password.confirmed' => 'A confirmação da nova senha não confere.',
+        ]);
+
+        if (! BackupSettings::verifyRestorePassword($validated['current_password'])) {
+            RateLimiter::hit(self::RESTORE_RATE_LIMIT_KEY, 600);
+
+            return back()->withErrors([
+                'current_password' => 'A senha de restauração atual está incorreta.',
+            ]);
+        }
+
+        RateLimiter::clear(self::RESTORE_RATE_LIMIT_KEY);
+        BackupSettings::persistNewRestorePasswordHash($validated['new_password'], 'alterada pela central');
+
+        return redirect()
+            ->route('backup.settings')
+            ->with('success', 'Senha de restauração alterada com sucesso!');
     }
 
     public function run(): RedirectResponse
@@ -176,7 +197,7 @@ class BackupController extends Controller
 
     public function confirmRestore(string $file): View|RedirectResponse
     {
-        if (! config('backup.restore_enabled', false)) {
+        if (! config('backup.restore_enabled', true) || ! BackupSettings::isRestorePasswordConfigured()) {
             abort(404);
         }
 
@@ -207,12 +228,21 @@ class BackupController extends Controller
 
     public function restore(Request $request, string $file): RedirectResponse
     {
-        if (! config('backup.restore_enabled', false)) {
+        if (! config('backup.restore_enabled', true) || ! BackupSettings::isRestorePasswordConfigured()) {
             abort(404);
         }
 
         if (! preg_match('/^[a-zA-Z0-9_\-]+\.sql$/', $file)) {
             abort(404);
+        }
+
+        if (RateLimiter::tooManyAttempts(self::RESTORE_RATE_LIMIT_KEY, 5)) {
+            $seconds = RateLimiter::availableIn(self::RESTORE_RATE_LIMIT_KEY);
+            $minutes = max(1, (int) ceil($seconds / 60));
+
+            return back()->withInput($request->except('restore_password'))->withErrors([
+                'restore_password' => "Limite de 5 tentativas excedido. Aguarde {$minutes} minuto(s) ou execute ferramentas\\redefinir-senha-restauracao.bat.",
+            ]);
         }
 
         $request->validate([
@@ -228,12 +258,15 @@ class BackupController extends Controller
             ]);
         }
 
-        $expectedPassword = (string) config('backup.restore_password', 'adminaprova');
-        if ($request->input('restore_password') !== $expectedPassword) {
+        if (! BackupSettings::verifyRestorePassword((string) $request->input('restore_password'))) {
+            RateLimiter::hit(self::RESTORE_RATE_LIMIT_KEY, 600);
+
             return back()->withInput($request->except('restore_password'))->withErrors([
                 'restore_password' => 'Senha de autorização incorreta. Solicite a senha ao responsável pelo sistema.',
             ]);
         }
+
+        RateLimiter::clear(self::RESTORE_RATE_LIMIT_KEY);
 
         $result = BackupRunner::restore($file);
 

@@ -256,6 +256,24 @@ FLUSH PRIVILEGES;
     # Sempre parte do modelo limpo: as credenciais do banco recem-criado precisam ser consistentes com o .env
     Copy-Item -Path $EnvExample -Destination $EnvFile -Force
 
+    # Gera senha aleatoria legivel exclusiva desta instalacao para restauracao de backups
+    function Generate-RestorePassword() {
+        $alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        $bytes = [byte[]]::new(8)
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        $rng.GetBytes($bytes)
+        $p1 = ""
+        $p2 = ""
+        for ($i = 0; $i -lt 4; $i++) { $p1 += $alphabet[$bytes[$i] % $alphabet.Length] }
+        for ($i = 4; $i -lt 8; $i++) { $p2 += $alphabet[$bytes[$i] % $alphabet.Length] }
+        return "SG-$p1-$p2"
+    }
+
+    $restorePlainPassword = Generate-RestorePassword
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    $hashBytes = $sha256.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($restorePlainPassword))
+    $restorePasswordHash = ([System.BitConverter]::ToString($hashBytes)).Replace("-", "").ToLowerInvariant()
+
     # Atualiza configurações no .env
     $envContent = Get-Content $EnvFile -Raw
     function Set-EnvValue([string]$Content, [string]$Key, [string]$Value) {
@@ -269,6 +287,7 @@ FLUSH PRIVILEGES;
     $envContent = Set-EnvValue $envContent "APP_NAME" '"Site Gerencial"'
     $envContent = Set-EnvValue $envContent "APP_ENV" "production"
     $envContent = Set-EnvValue $envContent "APP_DEBUG" "false"
+    $envContent = Set-EnvValue $envContent "LOG_LEVEL" "warning"
     $envContent = Set-EnvValue $envContent "APP_URL" "http://127.0.0.1:$webPort"
     $envContent = Set-EnvValue $envContent "APP_PORT" "$webPort"
     $envContent = Set-EnvValue $envContent "DB_CONNECTION" "mysql"
@@ -278,7 +297,7 @@ FLUSH PRIVILEGES;
     $envContent = Set-EnvValue $envContent "DB_USERNAME" "site_gerencial_app"
     $envContent = Set-EnvValue $envContent "DB_PASSWORD" ('"' + $appPassword + '"')
     $envContent = Set-EnvValue $envContent "BACKUP_RESTORE_ENABLED" "true"
-    $envContent = Set-EnvValue $envContent "BACKUP_RESTORE_PASSWORD" "adminaprova"
+    $envContent = Set-EnvValue $envContent "BACKUP_RESTORE_PASSWORD_HASH" $restorePasswordHash
     [System.IO.File]::WriteAllText($EnvFile, $envContent, (New-Object System.Text.UTF8Encoding $false))
 
     # Restringe permissão NTFS no .env
@@ -344,8 +363,52 @@ password="$adminPassword"
         initialized_at = (Get-Date).ToString("o")
     }
 
+    # Registra status da senha de restauracao (sem guardar a senha)
+    $winUser = $env:USERNAME
+    if ([string]::IsNullOrWhiteSpace($winUser)) {
+        try { $winUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name } catch { $winUser = "instalador" }
+    }
+    $nowBr = (Get-Date).ToString("dd/MM/yyyy 'às' HH:mm")
+    $pwdStatusFile = Join-Path $BaseDir "storage\app\backup-password-status.json"
+    $pwdStatusJson = @{
+        updated_at = $nowBr
+        updated_by = $winUser
+        action = "gerada na primeira execucao"
+    } | ConvertTo-Json -Depth 3
+    [System.IO.File]::WriteAllText($pwdStatusFile, $pwdStatusJson, (New-Object System.Text.UTF8Encoding $false))
+
+    # Gera ficha-do-cliente.txt na raiz com a senha inicial gerada
+    $fichaFile = Join-Path $BaseDir "ficha-do-cliente.txt"
+    $fichaContent = @"
+======================================================================
+            FICHA DE INSTALACAO - SITE GERENCIAL
+======================================================================
+Data da instalacao: $nowBr
+Pasta do sistema:   $BaseDir
+URL de acesso:      http://127.0.0.1:$webPort
+Porta MySQL local:  $dbPort
+
+----------------------------------------------------------------------
+SENHA DE AUTORIZACAO PARA RESTAURACAO DE BACKUPS:
+
+    $restorePlainPassword
+
+----------------------------------------------------------------------
+ATENCAO TECNICO / RESPONSAVEL:
+1. Esta senha e exclusiva desta instalacao e foi salva apenas como
+   hash criptografico no sistema (nao pode ser consultada depois).
+2. Anote esta senha nos registros do cliente ou gerenciador de senhas
+   e APAGUE este arquivo (ficha-do-cliente.txt) em seguida.
+3. Caso a senha seja perdida no futuro, execute:
+   ferramentas\redefinir-senha-restauracao.bat
+======================================================================
+"@
+    [System.IO.File]::WriteAllText($fichaFile, $fichaContent, (New-Object System.Text.UTF8Encoding $false))
+
     Write-Host "==========================================================" -ForegroundColor Green
     Write-Host "  Inicialização concluída com sucesso! Sistema pronto." -ForegroundColor Green
+    Write-Host "  SENHA DE RESTAURAÇÃO GERADA: $restorePlainPassword" -ForegroundColor Yellow
+    Write-Host "  (Salva em ficha-do-cliente.txt - anote e apague o arquivo)" -ForegroundColor Yellow
     Write-Host "==========================================================" -ForegroundColor Green
 } finally {
     # Desliga MySQL temporário

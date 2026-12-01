@@ -1,0 +1,56 @@
+======================================================================
+                    SITE GERENCIAL - GUIA RAPIDO
+======================================================================
+
+1. COMO INICIAR O SISTEMA
+-------------------------
+- Na primeira vez, execute "criar-atalho.bat" para criar o atalho
+  "Site Gerencial" na sua Area de Trabalho.
+- Para abrir o sistema no dia a dia, basta dar dois cliques no atalho
+  "Site Gerencial" (ou em "iniciar.bat").
+- Na primeira execucao, o sistema configura o banco de dados sozinho,
+  ativa o backup diario automatico para as 20:00 e abre o navegador.
+
+2. COMO DESLIGAR O SISTEMA
+--------------------------
+- Execute "parar.bat" (ou pressione qualquer tecla na janela preta do
+  terminal do Site Gerencial). Isso encerra o banco de dados MySQL e o
+  servidor web com seguranca.
+
+3. BACKUPS AUTOMATICOS E COPIA EXTERNA (PENDRIVE / REDE)
+--------------------------------------------------------
+- Os backups locais sao salvos automaticamente na pasta "backups\".
+- Na tela do sistema, em "Central de Backup", voce pode:
+  * Gerar um backup manual a qualquer momento;
+  * Alterar o horario do backup diario automatico;
+  * Configurar uma pasta secundaria (ex: pendrive ou pasta na rede)
+    para receber uma copia extra verificada a cada backup.
+
+4. SENHA DE RESTAURACAO DE BACKUP (IMPORTANTE)
+----------------------------------------------
+- Para evitar que dados sejam sobrescritos por acidente, a restauracao
+  de um backup pela tela pede uma SENHA DE AUTORIZACAO.
+- Na primeira execucao do sistema, uma senha aleatoria exclusiva e
+  criada e anotada no arquivo "ficha-do-cliente.txt" na pasta do
+  sistema.
+- O tecnico/responsavel deve anotar essa senha em local seguro e
+  APAGAR o arquivo "ficha-do-cliente.txt".
+- Por seguranca, o sistema guarda apenas o hash criptografico da senha.
+  Por isso, a senha NAO PODE SER CONSULTADA OU RECUPERADA depois,
+  apenas alterada ou redefinida:
+
+  * Se voce SABE a senha atual e quer trocar:
+    Acesse a "Central de Backup" no navegador e clique em
+    "Alterar senha de restauracao".
+
+  * Se voce PERDEU ou ESQUECEU a senha:
+    Abra a pasta "ferramentas" dentro do sistema e execute:
+    ferramentas\redefinir-senha-restauracao.bat
+    Ele gerara uma senha aleatoria nova (mostrada uma unica vez na
+    tela) e invalidara a anterior.
+
+  * Restauracao de emergencia sem usar o navegador:
+    Caso precise restaurar um backup diretamente pelo terminal do
+    computador, execute:
+    ferramentas\restaurar.bat
+======================================================================

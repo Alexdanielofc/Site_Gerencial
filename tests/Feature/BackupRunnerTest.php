@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Controllers\BackupController;
 use App\Support\BackupRunner;
 use App\Support\BackupSettings;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\RateLimiter;
 
 beforeEach(function () {
     $this->tempBackupDir = storage_path('framework/testing/backups_runner_'.uniqid());
@@ -194,18 +196,28 @@ it('provides operational scripts for scheduling and removing automatic backups',
     expect($agendarPs1)->toContain("-TaskPath '\\'");
 });
 
-it('blocks restore routes with 404 and hides restore buttons when restore is disabled', function () {
-    config()->set('backup.restore_enabled', false);
-
+it('blocks restore routes with 404 and hides restore buttons when restore is disabled or password hash is missing', function () {
     $content = "-- MySQL dump\nCREATE TABLE `daily_sales` (id int);\nCREATE TABLE `sales_expectations` (id int);\nCREATE TABLE `invoices` (id int);\nCREATE TABLE `payables` (id int);\n-- Dump completed";
     $file = $this->tempBackupDir.'/site_gerencial_2026-11-20_1200.sql';
     file_put_contents($file, $content);
+
+    // Case A: restore_enabled = false
+    config()->set('backup.restore_enabled', false);
+    config()->set('backup.restore_password_hash', hash('sha256', 'SenhaTeste123'));
+
+    $this->get(route('backup.restore.confirm', ['file' => 'site_gerencial_2026-11-20_1200.sql']))
+        ->assertNotFound();
+
+    // Case B: restore_enabled = true, but no password hash configured (no fallback!)
+    config()->set('backup.restore_enabled', true);
+    config()->set('backup.restore_password_hash', '');
 
     $this->get(route('backup.restore.confirm', ['file' => 'site_gerencial_2026-11-20_1200.sql']))
         ->assertNotFound();
 
     $this->post(route('backup.restore', ['file' => 'site_gerencial_2026-11-20_1200.sql']), [
         'confirm_text' => 'RESTAURAR',
+        'restore_password' => 'qualquer',
     ])->assertNotFound();
 
     $this->get(route('backup.settings'))
@@ -213,8 +225,11 @@ it('blocks restore routes with 404 and hides restore buttons when restore is dis
         ->assertDontSee(route('backup.restore.confirm', ['file' => 'site_gerencial_2026-11-20_1200.sql']));
 });
 
-it('allows database restore when enabled, enforcing typing RESTAURAR and creating pre-restore backup', function () {
+it('allows database restore when enabled with valid hash, enforcing typing RESTAURAR, password and rate limit', function () {
+    $testPass = 'SG-9K2M-4P7X';
     config()->set('backup.restore_enabled', true);
+    config()->set('backup.restore_password_hash', hash('sha256', $testPass));
+    RateLimiter::clear(BackupController::RESTORE_RATE_LIMIT_KEY);
 
     $content = "-- MySQL dump\nCREATE TABLE `daily_sales` (id int);\nCREATE TABLE `sales_expectations` (id int);\nCREATE TABLE `invoices` (id int);\nCREATE TABLE `payables` (id int);\n-- Dump completed";
     $filename = 'site_gerencial_2026-11-20_1200.sql';
@@ -235,13 +250,13 @@ it('allows database restore when enabled, enforcing typing RESTAURAR and creatin
     // 3. Reject if confirm_text is not 'RESTAURAR'
     $this->post(route('backup.restore', ['file' => $filename]), [
         'confirm_text' => 'sim',
-        'restore_password' => 'adminaprova',
+        'restore_password' => $testPass,
     ])->assertSessionHasErrors('confirm_text');
 
     // 3b. Reject if restore_password is wrong
     $this->post(route('backup.restore', ['file' => $filename]), [
         'confirm_text' => 'RESTAURAR',
-        'restore_password' => 'errada',
+        'restore_password' => 'senha-incorreta',
     ])->assertSessionHasErrors('restore_password');
 
     // 4. Fake both mysqldump (for security backup) and mysql (for restore)
@@ -252,7 +267,7 @@ it('allows database restore when enabled, enforcing typing RESTAURAR and creatin
 
     $this->post(route('backup.restore', ['file' => $filename]), [
         'confirm_text' => 'RESTAURAR',
-        'restore_password' => 'adminaprova',
+        'restore_password' => $testPass,
     ])->assertRedirect(route('backup.settings'))
         ->assertSessionHas('success');
 
@@ -271,8 +286,40 @@ it('allows database restore when enabled, enforcing typing RESTAURAR and creatin
         ->assertSee('Última Restauração Realizada')
         ->assertSee($filename);
 
-    // Clean up
     if (file_exists($statusFile)) {
         @unlink($statusFile);
     }
+});
+
+it('updates restore password via UI requiring current password and logs event without plain password', function () {
+    $oldPass = 'SG-AAAA-1111';
+    $newPass = 'NovaSenhaForte2026';
+    config()->set('backup.restore_enabled', true);
+    config()->set('backup.restore_password_hash', hash('sha256', $oldPass));
+    RateLimiter::clear(BackupController::RESTORE_RATE_LIMIT_KEY);
+
+    // Fail with wrong current password
+    $this->put(route('backup.restore.password.update'), [
+        'current_password' => 'errada',
+        'new_password' => $newPass,
+        'new_password_confirmation' => $newPass,
+    ])->assertSessionHasErrors('current_password');
+
+    expect(BackupSettings::verifyRestorePassword($oldPass))->toBeTrue();
+
+    // Succeed with correct current password
+    $this->put(route('backup.restore.password.update'), [
+        'current_password' => $oldPass,
+        'new_password' => $newPass,
+        'new_password_confirmation' => $newPass,
+    ])->assertRedirect(route('backup.settings'))
+        ->assertSessionHas('success');
+
+    expect(BackupSettings::verifyRestorePassword($oldPass))->toBeFalse();
+    expect(BackupSettings::verifyRestorePassword($newPass))->toBeTrue();
+
+    $status = BackupSettings::getPasswordStatus();
+    expect($status)->not->toBeNull();
+    expect(json_encode($status))->not->toContain($newPass);
+    expect(json_encode($status))->not->toContain($oldPass);
 });
