@@ -3,9 +3,9 @@
     Desligamento Seguro e Gracioso do Site Gerencial em 4 Fases
 .DESCRIPTION
     1. Desligamento gracioso via mysqladmin shutdown
-    2. Polling ativo até 30s
-    3. Verificação estrita de titularidade via WMI (ExecutablePath + CommandLine com datadir da pasta)
-    4. Encerramento forçado estrito em caso de contingência apenas se a titularidade for 100% comprovada
+    2. Polling ativo ate 30s
+    3. Verificacao estrita de titularidade via WMI (ExecutablePath + CommandLine com datadir da pasta)
+    4. Encerramento forcado estrito em caso de contingencia apenas se a titularidade for 100% comprovada
 #>
 
 [CmdletBinding()]
@@ -58,14 +58,14 @@ Get-CimInstance Win32_Process -Filter "Name='php.exe'" | Where-Object { $_.Execu
 if (Test-Path $MysqlPidFile) {
     $mysqlPid = [int](Get-Content $MysqlPidFile -Raw).Trim()
 
-    # Validação WMI de Titularidade Estrita
+    # Validacao WMI de Titularidade Estrita
     $wmiProc = Get-WmiObject -Class Win32_Process -Filter "ProcessId=$mysqlPid" -ErrorAction SilentlyContinue
     if ($wmiProc) {
         $exeMatches = $wmiProc.ExecutablePath -ieq $ExpectedMysqldExe
         $dataDirMatches = $wmiProc.CommandLine -ilike "*$ExpectedDataDir*"
 
         if (-not ($exeMatches -and $dataDirMatches)) {
-            Write-Warning "[SEGURANÇA] O processo com PID $mysqlPid não corresponde à instância desta pasta. Encerrando apenas rastreamento local."
+            Write-Warning "[SEGURANCA] O processo com PID $mysqlPid nao corresponde a instancia desta pasta. Encerrando apenas rastreamento local."
             Remove-Item -Force $MysqlPidFile -ErrorAction SilentlyContinue
             exit 0
         }
@@ -78,7 +78,7 @@ if (Test-Path $MysqlPidFile) {
             & $MysqlAdminExe -u root shutdown 2>$null
         }
 
-        # Fase 2: Polling de espera até 30s
+        # Fase 2: Polling de espera ate 30s
         $timeout = 30
         $stopped = $false
         for ($i = 0; $i -lt $timeout; $i++) {
@@ -90,9 +90,9 @@ if (Test-Path $MysqlPidFile) {
             Start-Sleep -Seconds 1
         }
 
-        # Fase 3 e 4: Forçar se não parou após 30s
+        # Fase 3 e 4: Forcar se nao parou apos 30s
         if (-not $stopped) {
-            Write-Warning "MySQL não encerrou graciosamente em 30s. Finalizando processo..."
+            Write-Warning "MySQL nao encerrou graciosamente em 30s. Finalizando processo..."
             Stop-Process -Id $mysqlPid -Force -ErrorAction SilentlyContinue
         } else {
             Write-Host "MySQL encerrado com sucesso de forma limpa." -ForegroundColor Green
@@ -101,7 +101,7 @@ if (Test-Path $MysqlPidFile) {
     Remove-Item -Force $MysqlPidFile -ErrorAction SilentlyContinue
 }
 
-# 3. Remover Lock de Instância
+# 3. Remover Lock de Instancia
 if (Test-Path $LockFile) {
     Remove-Item -Force $LockFile -ErrorAction SilentlyContinue
 }

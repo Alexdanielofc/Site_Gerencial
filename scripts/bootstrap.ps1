@@ -1,10 +1,10 @@
 ﻿<#
 .SYNOPSIS
-    Script de Bootstrap e Inicialização FSM (Máquina de Estados Finitos)
+    Script de Bootstrap e Inicializacao FSM (Maquina de Estados Finitos)
 .DESCRIPTION
-    Executa a inicialização limpa do MySQL portátil, criação do banco de dados,
-    usuários com privilégios restritos, geração segura de credenciais aleatórias,
-    criação do .env com permissões restritas e execução das migrations.
+    Executa a inicializacao limpa do MySQL portatil, criacao do banco de dados,
+    usuarios com privilegios restritos, geracao segura de credenciais aleatorias,
+    criacao do .env com permissoes restritas e execucao das migrations.
 #>
 
 [CmdletBinding()]
@@ -61,16 +61,16 @@ if (-not (Test-VcRuntime)) {
     Write-Host "Visual C++ Runtime instalado com sucesso." -ForegroundColor Green
 }
 
-# Validar existência dos runtimes
+# Validar existencia dos runtimes
 if (-not (Test-Path -LiteralPath $MysqldExe)) {
-    throw "Executável MySQL não encontrado em: $MysqldExe. Certifique-se de que o runtime portátil foi extraído."
+    throw "Executavel MySQL nao encontrado em: $MysqldExe. Certifique-se de que o runtime portatil foi extraido."
 }
 if (-not (Test-Path -LiteralPath $PhpExe)) {
-    throw "Executável PHP não encontrado em: $PhpExe. Certifique-se de que o runtime portátil foi extraído."
+    throw "Executavel PHP nao encontrado em: $PhpExe. Certifique-se de que o runtime portatil foi extraido."
 }
 
 # ==============================================================================
-# FUNÇÕES DE ESTADO ATÔMICO
+# FUNCOES DE ESTADO ATOMICO
 # ==============================================================================
 function Set-BootstrapState([string]$State, [hashtable]$Details = @{}) {
     $parent = Split-Path $StateFile -Parent
@@ -102,7 +102,7 @@ function Get-BootstrapState() {
 }
 
 # ==============================================================================
-# ALOCAÇÃO DE PORTA ATÔMICA CONTRA CONCORRÊNCIA
+# ALOCACAO DE PORTA ATOMICA CONTRA CONCORRENCIA
 # ==============================================================================
 function Find-And-Reserve-FreePort([int]$StartPort, [int]$EndPort) {
     for ($port = $StartPort; $port -le $EndPort; $port++) {
@@ -119,7 +119,7 @@ function Find-And-Reserve-FreePort([int]$StartPort, [int]$EndPort) {
 }
 
 # ==============================================================================
-# GERAÇÃO SEGURA DE SENHA CRIPTOGRÁFICA
+# GERACAO SEGURA DE SENHA CRIPTOGRAFICA
 # ==============================================================================
 function Generate-SecurePassword([int]$Length = 32) {
     $chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#%*+,-./:;=?@_"
@@ -156,17 +156,17 @@ function Wait-For-Mysql([int]$Port, [int]$TimeoutSeconds = 30) {
 # ==============================================================================
 # FLUXO PRINCIPAL DE BOOTSTRAP
 # ==============================================================================
-Write-Host "Iniciando processo de inicialização do Site Gerencial..." -ForegroundColor Green
+Write-Host "Iniciando processo de inicializacao do Site Gerencial..." -ForegroundColor Green
 $currentState = Get-BootstrapState
 
 if ($currentState -eq "READY" -and (Test-Path $EnvFile) -and (Test-Path $DataDir)) {
-    Write-Host "Ambiente já inicializado e pronto para uso." -ForegroundColor Green
+    Write-Host "Ambiente ja inicializado e pronto para uso." -ForegroundColor Green
     exit 0
 }
 
-# Se o estado for incompleto, limpa para recuperação limpa e previsível
+# Se o estado for incompleto, limpa para recuperacao limpa e previsivel
 if ($currentState -ne "UNINITIALIZED" -and $currentState -ne "READY") {
-    Write-Warning "Estado anterior incompleto ou interrompido ($currentState). Iniciando recuperação..."
+    Write-Warning "Estado anterior incompleto ou interrompido ($currentState). Iniciando recuperacao..."
     if (Test-Path $DataDir) {
         Remove-Item -Recurse -Force $DataDir -ErrorAction SilentlyContinue
     }
@@ -184,24 +184,24 @@ Write-Host "Portas reservadas: MySQL=$dbPort, Web=$webPort" -ForegroundColor Yel
 $dbReservation.Listener.Stop()
 $webReservation.Listener.Stop()
 
-# 2. Inicialização do Data Directory do MySQL
+# 2. Inicializacao do Data Directory do MySQL
 if (-not (Test-Path $DataDir)) {
     Set-BootstrapState "INITIALIZING_DATA_DIR" @{ port = $dbPort }
     New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
 
-    Write-Host "Inicializando banco de dados MySQL portátil..." -ForegroundColor Yellow
+    Write-Host "Inicializando banco de dados MySQL portatil..." -ForegroundColor Yellow
     $initArgs = @("--no-defaults", "--initialize-insecure", "--basedir=$RuntimeMysql", "--datadir=$DataDir", "--console")
     $p = Start-Process -FilePath $MysqldExe -ArgumentList $initArgs -NoNewWindow -Wait -PassThru
     if ($p.ExitCode -ne 0) {
         Set-BootstrapState "RECOVERY_REQUIRED" @{ error = "Falha ao inicializar datadir do MySQL (Exit: $($p.ExitCode))" }
-        throw "Falha ao inicializar o diretório de dados do MySQL (ExitCode: $($p.ExitCode))."
+        throw "Falha ao inicializar o diretorio de dados do MySQL (ExitCode: $($p.ExitCode))."
     }
 }
 
-# 3. Provisionamento de Usuários e Banco de Dados
+# 3. Provisionamento de Usuarios e Banco de Dados
 Set-BootstrapState "PROVISIONING_DATABASE" @{ port = $dbPort }
 
-# Sobe MySQL temporário
+# Sobe MySQL temporario
 $myIni = Join-Path $RuntimeMysql "my.ini"
 if (-not (Test-Path $myIni)) {
     $myIni = Join-Path $RuntimeMysql "my-default.ini"
@@ -215,7 +215,7 @@ $mysqlReady = Wait-For-Mysql $dbPort 30
 if (-not $mysqlReady) {
     if ($mysqlProcess -and -not $mysqlProcess.HasExited) { Stop-Process -Id $mysqlProcess.Id -Force }
     Set-BootstrapState "RECOVERY_REQUIRED" @{ error = "MySQL temporario nao respondeu na porta $dbPort." }
-    throw "O servidor MySQL não respondeu na porta $dbPort após 30 segundos."
+    throw "O servidor MySQL nao respondeu na porta $dbPort apos 30 segundos."
 }
 
 $adminCnf = Join-Path $BaseDir "storage\app\.mysql-maintenance.cnf"
@@ -228,12 +228,12 @@ try {
     $sqlCommands = @"
 CREATE DATABASE IF NOT EXISTS site_gerencial CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
--- Usuário da aplicação (apenas DML/DDL no banco da aplicação, sem privilégios globais ou de desligamento)
+-- Usuario da aplicacao (apenas DML/DDL no banco da aplicacao, sem privilegios globais ou de desligamento)
 CREATE USER IF NOT EXISTS 'site_gerencial_app'@'127.0.0.1' IDENTIFIED BY '$appPassword';
 ALTER USER 'site_gerencial_app'@'127.0.0.1' IDENTIFIED BY '$appPassword';
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, INDEX, ALTER, CREATE TEMPORARY TABLES, LOCK TABLES, EXECUTE, CREATE VIEW, SHOW VIEW, CREATE ROUTINE, ALTER ROUTINE, TRIGGER ON site_gerencial.* TO 'site_gerencial_app'@'127.0.0.1';
 
--- Usuário administrativo de manutenção local (desligamento limpo e dump)
+-- Usuario administrativo de manutencao local (desligamento limpo e dump)
 CREATE USER IF NOT EXISTS 'site_gerencial_admin'@'127.0.0.1' IDENTIFIED BY '$adminPassword';
 ALTER USER 'site_gerencial_admin'@'127.0.0.1' IDENTIFIED BY '$adminPassword';
 GRANT SHUTDOWN, PROCESS, RELOAD, LOCK TABLES, SHOW VIEW, EVENT, TRIGGER ON *.* TO 'site_gerencial_admin'@'127.0.0.1';
@@ -248,10 +248,10 @@ FLUSH PRIVILEGES;
     Remove-Item -Force $sqlTmp -ErrorAction SilentlyContinue
 
     if ($sqlProc.ExitCode -ne 0) {
-        throw "Erro ao aplicar SQL de provisionamento de usuários (ExitCode: $($sqlProc.ExitCode))."
+        throw "Erro ao aplicar SQL de provisionamento de usuarios (ExitCode: $($sqlProc.ExitCode))."
     }
 
-    # 4. Geração do .env
+    # 4. Geracao do .env
     Set-BootstrapState "GENERATING_ENVIRONMENT"
     # Sempre parte do modelo limpo: as credenciais do banco recem-criado precisam ser consistentes com o .env
     Copy-Item -Path $EnvExample -Destination $EnvFile -Force
@@ -274,7 +274,7 @@ FLUSH PRIVILEGES;
     $hashBytes = $sha256.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($restorePlainPassword))
     $restorePasswordHash = ([System.BitConverter]::ToString($hashBytes)).Replace("-", "").ToLowerInvariant()
 
-    # Atualiza configurações no .env
+    # Atualiza configuracoes no .env
     $envContent = Get-Content $EnvFile -Raw
     function Set-EnvValue([string]$Content, [string]$Key, [string]$Value) {
         $pattern = "(?m)^[ \t]*#?[ \t]*$([regex]::Escape($Key))=.*\r?$"
@@ -300,10 +300,10 @@ FLUSH PRIVILEGES;
     $envContent = Set-EnvValue $envContent "BACKUP_RESTORE_PASSWORD_HASH" $restorePasswordHash
     [System.IO.File]::WriteAllText($EnvFile, $envContent, (New-Object System.Text.UTF8Encoding $false))
 
-    # Restringe permissão NTFS no .env
+    # Restringe permissao NTFS no .env
     try { icacls $EnvFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null } catch {}
 
-    # Arquivo de credenciais de manutenção administrativa
+    # Arquivo de credenciais de manutencao administrativa
     $adminCnfContent = @"
 [client]
 host=127.0.0.1
@@ -314,7 +314,7 @@ password="$adminPassword"
     [System.IO.File]::WriteAllText($adminCnf, $adminCnfContent, (New-Object System.Text.UTF8Encoding $false))
     try { icacls $adminCnf /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null } catch {}
 
-    # 5. Execução de Migrations e Otimização
+    # 5. Execucao de Migrations e Otimizacao
     Set-BootstrapState "RUNNING_MIGRATIONS"
     
     $keyProc = Start-Process -FilePath $PhpExe -ArgumentList @((Join-Path $BaseDir "artisan"), "key:generate", "--force") -NoNewWindow -Wait -PassThru
@@ -332,7 +332,7 @@ password="$adminPassword"
     & $PhpExe (Join-Path $BaseDir "artisan") route:clear | Out-Null
     & $PhpExe (Join-Path $BaseDir "artisan") view:clear | Out-Null
 
-    # 6. Agendar Backup Automático Diário às 20:00 e inicializar backup-settings.json
+    # 6. Agendar Backup Automatico Diario as 20:00 e inicializar backup-settings.json
     try {
         Write-Host "Configurando agendamento automatico de backup diario (20:00)..." -ForegroundColor Cyan
         $agendarScript = Join-Path $BaseDir "scripts\agendar-backup.ps1"
@@ -368,7 +368,7 @@ password="$adminPassword"
     if ([string]::IsNullOrWhiteSpace($winUser)) {
         try { $winUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name } catch { $winUser = "instalador" }
     }
-    $nowBr = (Get-Date).ToString("dd/MM/yyyy 'às' HH:mm")
+    $nowBr = (Get-Date).ToString("dd/MM/yyyy 'as' HH:mm")
     $pwdStatusFile = Join-Path $BaseDir "storage\app\backup-password-status.json"
     $pwdStatusJson = @{
         updated_at = $nowBr
@@ -406,12 +406,12 @@ ATENCAO TECNICO / RESPONSAVEL:
     [System.IO.File]::WriteAllText($fichaFile, $fichaContent, (New-Object System.Text.UTF8Encoding $false))
 
     Write-Host "==========================================================" -ForegroundColor Green
-    Write-Host "  Inicialização concluída com sucesso! Sistema pronto." -ForegroundColor Green
-    Write-Host "  SENHA DE RESTAURAÇÃO GERADA: $restorePlainPassword" -ForegroundColor Yellow
+    Write-Host "  Inicializacao concluida com sucesso! Sistema pronto." -ForegroundColor Green
+    Write-Host "  SENHA DE RESTAURACAO GERADA: $restorePlainPassword" -ForegroundColor Yellow
     Write-Host "  (Salva em ficha-do-cliente.txt - anote e apague o arquivo)" -ForegroundColor Yellow
     Write-Host "==========================================================" -ForegroundColor Green
 } finally {
-    # Desliga MySQL temporário
+    # Desliga MySQL temporario
     if ($mysqlProcess -and -not $mysqlProcess.HasExited) {
         if (Test-Path $adminCnf) {
             & $MysqlAdminExe --defaults-file=$adminCnf shutdown 2>$null

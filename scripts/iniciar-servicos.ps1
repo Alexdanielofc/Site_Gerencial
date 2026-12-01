@@ -1,10 +1,10 @@
-<#
+﻿<#
 .SYNOPSIS
-    Gerenciador de Execução Portátil do Site Gerencial
+    Gerenciador de Execucao Portatil do Site Gerencial
 .DESCRIPTION
-    Executa verificações pré-voo (disco, caminhos longos, pendrive, VC++ Runtime),
-    gerencia o lock de instância atômica com recuperação de stale lock,
-    inicia MySQL e Web server via Start-Process estruturado com validação de prontidão real.
+    Executa verificacoes pre-voo (disco, caminhos longos, pendrive, VC++ Runtime),
+    gerencia o lock de instancia atomica com recuperacao de stale lock,
+    inicia MySQL e Web server via Start-Process estruturado com validacao de prontidao real.
 #>
 
 [CmdletBinding()]
@@ -51,41 +51,41 @@ trap {
 }
 
 # ==============================================================================
-# 1. VERIFICAÇÕES PRÉ-VOO
+# 1. VERIFICACOES PRE-VOO
 # ==============================================================================
 function Run-PreflightChecks() {
-    Write-Host "Executando verificações de ambiente..." -ForegroundColor Cyan
+    Write-Host "Executando verificacoes de ambiente..." -ForegroundColor Cyan
 
-    # A. Validação de Runtimes Portáteis Obrigatórios
+    # A. Validacao de Runtimes Portateis Obrigatorios
     if (-not (Test-Path $MysqldExe)) {
-        throw "ERRO CRÍTICO: Executável do MySQL não encontrado em: $MysqldExe. Certifique-se de que a pasta runtime/mysql existe."
+        throw "ERRO CRITICO: Executavel do MySQL nao encontrado em: $MysqldExe. Certifique-se de que a pasta runtime/mysql existe."
     }
     if (-not (Test-Path $PhpExe)) {
-        throw "ERRO CRÍTICO: Executável do PHP não encontrado em: $PhpExe. Certifique-se de que a pasta runtime/php existe."
+        throw "ERRO CRITICO: Executavel do PHP nao encontrado em: $PhpExe. Certifique-se de que a pasta runtime/php existe."
     }
 
     # B. Caminho longo
     if ($BaseDir.Length -gt 200) {
-        Write-Warning "[AVISO] O caminho de instalação é muito longo ($($BaseDir.Length) caracteres). Recomenda-se usar pastas curtas como C:\SiteGerencial."
+        Write-Warning "[AVISO] O caminho de instalacao e muito longo ($($BaseDir.Length) caracteres). Recomenda-se usar pastas curtas como C:\SiteGerencial."
     }
 
-    # C. Tipo de unidade e espaço em disco
+    # C. Tipo de unidade e espaco em disco
     $driveLetter = [System.IO.Path]::GetPathRoot($BaseDir)
     try {
         $drive = Get-WmiObject -Class Win32_LogicalDisk -Filter "DeviceID='$($driveLetter.TrimEnd('\'))'"
         if ($drive.DriveType -eq 2) {
-            Write-Warning "[AVISO] O sistema está rodando em uma unidade removível (pendrive/cartão). Para melhor desempenho e confiabilidade do banco de dados, copie para um disco local (SSD/HD)."
+            Write-Warning "[AVISO] O sistema esta rodando em uma unidade removivel (pendrive/cartao). Para melhor desempenho e confiabilidade do banco de dados, copie para um disco local (SSD/HD)."
         }
         $freeSpaceGB = [math]::Round($drive.FreeSpace / 1GB, 2)
         if ($freeSpaceGB -lt 1.5) {
-            Write-Warning "[AVISO] Espaço livre em disco muito baixo: $freeSpaceGB GB. O sistema recomenda pelo menos 2.0 GB para operações seguras de backup e banco."
+            Write-Warning "[AVISO] Espaco livre em disco muito baixo: $freeSpaceGB GB. O sistema recomenda pelo menos 2.0 GB para operacoes seguras de backup e banco."
         }
     } catch {}
 
-    # D. Verificação e Auto-Instalação do Visual C++ Redistributable
+    # D. Verificacao e Auto-Instalacao do Visual C++ Redistributable
     $vcDll = Join-Path $env:SystemRoot "System32\vcruntime140.dll"
     if (-not (Test-Path $vcDll)) {
-        Write-Warning "Biblioteca Visual C++ Runtime não detectada no Windows."
+        Write-Warning "Biblioteca Visual C++ Runtime nao detectada no Windows."
         $vcInstaller = Join-Path $BaseDir "runtime\vc_redist.x64.exe"
         if (Test-Path $vcInstaller) {
             Write-Host "Instalando Visual C++ Redistributable automaticamente..." -ForegroundColor Yellow
@@ -93,16 +93,16 @@ function Run-PreflightChecks() {
             if ($p.ExitCode -eq 0 -or $p.ExitCode -eq 3010) {
                 Write-Host "Visual C++ Runtime instalado com sucesso!" -ForegroundColor Green
             } else {
-                Write-Warning "Instalador retornou código: $($p.ExitCode). Se os processos falharem, execute runtime\vc_redist.x64.exe manualmente."
+                Write-Warning "Instalador retornou codigo: $($p.ExitCode). Se os processos falharem, execute runtime\vc_redist.x64.exe manualmente."
             }
         } else {
-            Write-Warning "Caso os executáveis não iniciem, instale o Microsoft Visual C++ 2015-2022 Redistributable x64."
+            Write-Warning "Caso os executaveis nao iniciem, instale o Microsoft Visual C++ 2015-2022 Redistributable x64."
         }
     }
 }
 
 # ==============================================================================
-# 2. GESTÃO DE LOCK E RECUPERAÇÃO DE STALE LOCK
+# 2. GESTAO DE LOCK E RECUPERACAO DE STALE LOCK
 # ==============================================================================
 function Check-And-Acquire-Lock() {
     if (-not (Test-Path (Split-Path $LockFile))) {
@@ -144,7 +144,7 @@ function Check-And-Acquire-Lock() {
                 Remove-Item -Force $LockFile -ErrorAction SilentlyContinue
             }
         } catch {
-            if ($_.Exception.Message -match "já está em execução") {
+            if ($_.Exception.Message -match "em execucao") {
                 throw $_
             }
             Remove-Item -Force $LockFile -ErrorAction SilentlyContinue
@@ -207,7 +207,7 @@ function Wait-Http([int]$Port, [int]$TimeoutSeconds = 30) {
 }
 
 # ==============================================================================
-# 5. EXECUÇÃO
+# 5. EXECUCAO
 # ==============================================================================
 Run-PreflightChecks
 Check-And-Acquire-Lock
@@ -221,7 +221,7 @@ $webPort = Get-EnvPort "APP_PORT" 8000
 
 Write-Host "Portas configuradas: MySQL=$dbPort | Web=$webPort" -ForegroundColor Cyan
 
-# A. Iniciar MySQL Portátil
+# A. Iniciar MySQL Portatil
 $myIni = Join-Path $RuntimeMysql "my.ini"
 if (-not (Test-Path $myIni)) {
     $myIni = Join-Path $RuntimeMysql "my-default.ini"
@@ -250,11 +250,11 @@ $mysqlProcess = [System.Diagnostics.Process]::Start($mysqlPsi)
 Set-Content -Path $MysqlPidFile -Value $mysqlProcess.Id -Encoding UTF8
 
 # Aguardar disponibilidade real da porta do MySQL
-Write-Host "Aguardando inicialização do banco de dados..." -ForegroundColor Yellow
+Write-Host "Aguardando inicializacao do banco de dados..." -ForegroundColor Yellow
 $mysqlReady = Wait-Port $dbPort 30
 if (-not $mysqlReady) {
     if ($mysqlProcess -and -not $mysqlProcess.HasExited) { Stop-Process -Id $mysqlProcess.Id -Force }
-    throw "ERRO CRÍTICO: O servidor MySQL não iniciou na porta $dbPort após 30 segundos."
+    throw "ERRO CRITICO: O servidor MySQL nao iniciou na porta $dbPort apos 30 segundos."
 }
 
 # B. Iniciar Servidor Web PHP
@@ -282,10 +282,10 @@ Write-Host "Aguardando resposta do servidor web..." -ForegroundColor Yellow
 $webReady = Wait-Http $webPort 30
 if (-not $webReady) {
     if ($webProcess -and -not $webProcess.HasExited) { Stop-Process -Id $webProcess.Id -Force }
-    throw "ERRO CRÍTICO: A aplicação web não respondeu em http://127.0.0.1:$webPort após 30 segundos."
+    throw "ERRO CRITICO: A aplicacao web nao respondeu em http://127.0.0.1:$webPort apos 30 segundos."
 }
 
-# C. Gravar Lock de Instância
+# C. Gravar Lock de Instancia
 $lockInfo = @{
     version = "1.0"
     pid_web = $webProcess.Id
