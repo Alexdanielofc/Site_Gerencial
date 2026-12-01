@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Script de Bootstrap e Inicializacao FSM (Maquina de Estados Finitos)
 .DESCRIPTION
@@ -121,7 +121,7 @@ function Find-And-Reserve-FreePort([int]$StartPort, [int]$EndPort) {
 # ==============================================================================
 # GERACAO SEGURA DE SENHA CRIPTOGRAFICA
 # ==============================================================================
-function Generate-SecurePassword([int]$Length = 32) {
+function New-SecurePassword([int]$Length = 32) {
     $chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#%*+,-./:;=?@_"
     $bytes = [byte[]]::new($Length)
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
@@ -221,8 +221,8 @@ if (-not $mysqlReady) {
 $adminCnf = Join-Path $BaseDir "storage\app\.mysql-maintenance.cnf"
 
 try {
-    $appPassword = Generate-SecurePassword 32
-    $adminPassword = Generate-SecurePassword 32
+    $appPassword = New-SecurePassword 32
+    $adminPassword = New-SecurePassword 32
 
     # Script SQL de provisionamento
     $sqlCommands = @"
@@ -257,7 +257,7 @@ FLUSH PRIVILEGES;
     Copy-Item -Path $EnvExample -Destination $EnvFile -Force
 
     # Gera senha aleatoria legivel exclusiva desta instalacao para restauracao de backups
-    function Generate-RestorePassword() {
+    function New-RestorePassword() {
         $alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         $bytes = [byte[]]::new(8)
         $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
@@ -269,7 +269,7 @@ FLUSH PRIVILEGES;
         return "SG-$p1-$p2"
     }
 
-    $restorePlainPassword = Generate-RestorePassword
+    $restorePlainPassword = New-RestorePassword
     $sha256 = [System.Security.Cryptography.SHA256]::Create()
     $hashBytes = $sha256.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($restorePlainPassword))
     $restorePasswordHash = ([System.BitConverter]::ToString($hashBytes)).Replace("-", "").ToLowerInvariant()

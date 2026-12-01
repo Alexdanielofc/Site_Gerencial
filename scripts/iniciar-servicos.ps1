@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Gerenciador de Execucao Portatil do Site Gerencial
 .DESCRIPTION
@@ -53,7 +53,7 @@ trap {
 # ==============================================================================
 # 1. VERIFICACOES PRE-VOO
 # ==============================================================================
-function Run-PreflightChecks() {
+function Test-PreflightChecks() {
     Write-Host "Executando verificacoes de ambiente..." -ForegroundColor Cyan
 
     # A. Validacao de Runtimes Portateis Obrigatorios
@@ -104,7 +104,7 @@ function Run-PreflightChecks() {
 # ==============================================================================
 # 2. GESTAO DE LOCK E RECUPERACAO DE STALE LOCK
 # ==============================================================================
-function Check-And-Acquire-Lock() {
+function Lock-Instance() {
     if (-not (Test-Path (Split-Path $LockFile))) {
         New-Item -ItemType Directory -Path (Split-Path $LockFile) -Force | Out-Null
     }
@@ -209,8 +209,8 @@ function Wait-Http([int]$Port, [int]$TimeoutSeconds = 30) {
 # ==============================================================================
 # 5. EXECUCAO
 # ==============================================================================
-Run-PreflightChecks
-Check-And-Acquire-Lock
+Test-PreflightChecks
+Lock-Instance
 
 if (-not (Test-Path $PidDir)) {
     New-Item -ItemType Directory -Path $PidDir -Force | Out-Null
