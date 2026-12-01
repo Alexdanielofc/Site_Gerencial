@@ -50,9 +50,7 @@ if %ERRORLEVEL% NEQ 0 (
 echo.
 echo ===================================================
 echo   O Site Gerencial esta ativo no seu navegador!
-echo   - Para reabrir a tela, basta clicar no atalho novamente.
-echo   - Para DESLIGAR o sistema e o banco, pressione qualquer
-echo     tecla nesta janela ou execute "parar.bat".
+echo   Para desligar depois, use o atalho "Desligar Site".
 echo ===================================================
-pause > nul
-call "%BASE_DIR%\parar.bat"
+timeout /t 2 /nobreak > nul
+exit /b 0

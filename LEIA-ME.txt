@@ -13,8 +13,8 @@
 
 2. COMO DESLIGAR O SISTEMA
 --------------------------
-- Execute "parar.bat" (ou pressione qualquer tecla na janela preta do
-  terminal do Site Gerencial). Isso encerra o banco de dados MySQL e o
+- Clique no atalho "Desligar Site" (icone vermelho na Area de Trabalho)
+  ou execute "parar.bat". Isso encerra o banco de dados MySQL e o
   servidor web com seguranca.
 
 3. BACKUPS AUTOMATICOS E COPIA EXTERNA (PENDRIVE / REDE)
