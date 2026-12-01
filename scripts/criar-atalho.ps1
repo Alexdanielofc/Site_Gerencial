@@ -2,7 +2,7 @@
 param(
     [string]$DestinationDir = '',
     [string]$ShortcutName = 'Site Gerencial.lnk',
-    [string]$StopShortcutName = 'Desligar servidor.lnk',
+    [string]$StopShortcutName = 'Desligar Site.lnk',
     [string]$ProjectDir = ''
 )
 
@@ -54,7 +54,7 @@ Write-Host "  - Arquivo: $shortcutPath"
 Write-Host "  - Destino: $($shortcut.TargetPath)"
 Write-Host "  - Icone:   $($shortcut.IconLocation)"
 
-# 2. Atalho secundario: Desligar servidor (parar.bat) com simbolo vermelho
+# 2. Atalho secundario: Desligar Site (parar.bat) com simbolo vermelho
 $stopShortcutPath = Join-Path $DestinationDir $StopShortcutName
 $pararBat = Join-Path $ProjectDir 'parar.bat'
 
@@ -65,7 +65,7 @@ $stopShortcut.WorkingDirectory = $ProjectDir
 if (Test-Path -LiteralPath $stopIconPath) {
     $stopShortcut.IconLocation = "$stopIconPath, 0"
 }
-$stopShortcut.Description = 'Site Gerencial - Desligar Servidor e Banco de Dados'
+$stopShortcut.Description = 'Site Gerencial - Desligar Site e Banco de Dados'
 $stopShortcut.Save()
 
 Write-Host ""
