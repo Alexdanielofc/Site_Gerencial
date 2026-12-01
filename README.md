@@ -254,3 +254,12 @@ O sistema utiliza **tokens semânticos de cor** definidos em `resources/css/app.
 | Alerta e badge `warning` (`yel8` sobre `yel1`) | **6,84:1** | **12,59:1** | 4,5:1 |
 | Alerta `info` (`ink` sobre `blu1`) | **13,49:1** | **13,88:1** | 4,5:1 |
 | Mensagem de erro de campo (`red6` sobre `surface`) | **4,83:1** | **5,76:1** | 4,5:1 |
+
+---
+
+## Autoria e Desenvolvimento
+
+Este sistema (**SistemaGerencial 1.0 MVP**) foi idealizado, especificado, testado em ambiente limpo (Windows Sandbox) e revisado por **Alex Nunes**, formado em **Análise e Desenvolvimento de Sistemas**.
+
+O projeto foi construído com o auxílio de ferramentas de **Inteligência Artificial** como acelerador de codificação e documentação, mantendo todas as decisões de arquitetura, regras de negócio, critérios de segurança, validações práticas e aprovação final sob revisão e responsabilidade técnica humana.
+
