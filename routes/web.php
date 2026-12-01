@@ -71,6 +71,7 @@ Route::prefix('modulos')->group(function (): void {
 
 Route::prefix('configuracoes')->group(function (): void {
     Route::get('/backup', [BackupController::class, 'index'])->name('backup.settings');
+    Route::get('/backup/avancado', [BackupController::class, 'advanced'])->name('backup.advanced');
     Route::post('/backup/executar', [BackupController::class, 'run'])->name('backup.run');
     Route::post('/backup/agendamento', [BackupController::class, 'activateSchedule'])->name('backup.schedule.activate');
     Route::delete('/backup/agendamento', [BackupController::class, 'removeSchedule'])->name('backup.schedule.remove');

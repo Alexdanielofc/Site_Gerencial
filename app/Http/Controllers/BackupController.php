@@ -17,10 +17,8 @@ class BackupController extends Controller
     public function index(): View
     {
         $backups = BackupRunner::list();
-        $settings = BackupSettings::get();
         $restoreEnabled = (bool) config('backup.restore_enabled', true);
         $passwordConfigured = BackupSettings::isRestorePasswordConfigured();
-        $passwordStatus = BackupSettings::getPasswordStatus();
 
         $totalBytes = array_sum(array_column($backups, 'size_bytes'));
         $totalFormatted = BackupRunner::formatBytes((int) $totalBytes);
@@ -33,13 +31,23 @@ class BackupController extends Controller
 
         return view('modules.backup.settings', [
             'backups' => $backups,
-            'settings' => $settings,
             'effectiveBackupPath' => BackupSettings::effectiveBackupPath(),
             'totalFormatted' => $totalFormatted,
             'restoreEnabled' => $restoreEnabled && $passwordConfigured,
+            'lastRestore' => $lastRestore,
+        ]);
+    }
+
+    public function advanced(): View
+    {
+        $settings = BackupSettings::get();
+        $passwordConfigured = BackupSettings::isRestorePasswordConfigured();
+        $passwordStatus = BackupSettings::getPasswordStatus();
+
+        return view('modules.backup.advanced', [
+            'settings' => $settings,
             'passwordConfigured' => $passwordConfigured,
             'passwordStatus' => $passwordStatus,
-            'lastRestore' => $lastRestore,
         ]);
     }
 
@@ -48,19 +56,19 @@ class BackupController extends Controller
         $validated = $request->validate([
             'schedule_time' => ['required', 'string', 'regex:/^(?:[01]\d|2[0-3]):[0-5]\d$/'],
         ], [
-            'schedule_time.regex' => 'Informe um horário válido no formato HH:MM (ex: 20:00).',
+            'schedule_time.regex' => 'Informe um horário válido no formato HH:MM (ex: 17:50).',
         ]);
 
         $result = BackupSettings::activateSchedule($validated['schedule_time']);
 
         if (! $result['success']) {
             return redirect()
-                ->route('backup.settings')
+                ->route('backup.advanced')
                 ->with('error', $result['message']);
         }
 
         return redirect()
-            ->route('backup.settings')
+            ->route('backup.advanced')
             ->with('success', $result['message']);
     }
 
@@ -70,12 +78,12 @@ class BackupController extends Controller
 
         if (! $result['success']) {
             return redirect()
-                ->route('backup.settings')
+                ->route('backup.advanced')
                 ->with('error', $result['message']);
         }
 
         return redirect()
-            ->route('backup.settings')
+            ->route('backup.advanced')
             ->with('success', $result['message']);
     }
 
@@ -83,7 +91,7 @@ class BackupController extends Controller
     {
         if (! BackupSettings::isRestorePasswordConfigured()) {
             return redirect()
-                ->route('backup.settings')
+                ->route('backup.advanced')
                 ->with('error', 'Nenhuma senha de restauração está configurada no sistema. Utilize ferramentas\\redefinir-senha-restauracao.bat para definir uma senha inicial.');
         }
 
@@ -118,7 +126,7 @@ class BackupController extends Controller
         BackupSettings::persistNewRestorePasswordHash($validated['new_password'], 'alterada pela central');
 
         return redirect()
-            ->route('backup.settings')
+            ->route('backup.advanced')
             ->with('success', 'Senha de restauração alterada com sucesso!');
     }
 
@@ -155,7 +163,7 @@ class BackupController extends Controller
         ]);
 
         return redirect()
-            ->route('backup.settings')
+            ->route('backup.advanced')
             ->with('success', 'Destino extra atualizado com sucesso.');
     }
 
@@ -169,12 +177,12 @@ class BackupController extends Controller
 
         if ($result['success']) {
             return redirect()
-                ->route('backup.settings')
+                ->route('backup.advanced')
                 ->with('test_success', $result['message']);
         }
 
         return redirect()
-            ->route('backup.settings')
+            ->route('backup.advanced')
             ->with('test_error', $result['message']);
     }
 
@@ -191,7 +199,7 @@ class BackupController extends Controller
         ]);
 
         return redirect()
-            ->route('backup.settings')
+            ->route('backup.advanced')
             ->with('success', 'Destino extra removido com sucesso.');
     }
 

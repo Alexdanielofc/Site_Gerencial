@@ -134,16 +134,23 @@ it('executes backup:run command successfully with Process fake', function () {
     expect($files[0]['is_valid'])->toBeTrue();
 });
 
-it('renders backup central settings page and handles destination updates and tests', function () {
-    $response = $this->get(route('backup.settings'));
-    $response->assertOk()
+it('renders backup central settings and advanced pages and handles destination updates and tests', function () {
+    $this->get(route('backup.settings'))
+        ->assertOk()
         ->assertSee('Central de Backup')
+        ->assertSee(route('backup.advanced'))
+        ->assertDontSee('Destino Secundário');
+
+    $this->get(route('backup.advanced'))
+        ->assertOk()
+        ->assertSee('Agendamento Automático Diário')
+        ->assertSee('Segurança e Senha de Restauração')
         ->assertSee('Destino Secundário');
 
     // Update extra destination
     $this->put(route('backup.extra.update'), [
         'extra_destination_path' => 'D:\\ExternalBackup',
-    ])->assertRedirect(route('backup.settings'));
+    ])->assertRedirect(route('backup.advanced'));
 
     expect(BackupSettings::get()['extra_destination_path'])->toBe('D:\\ExternalBackup');
 
@@ -154,12 +161,12 @@ it('renders backup central settings page and handles destination updates and tes
 
     $this->post(route('backup.extra.test'), [
         'extra_destination_path' => 'D:\\ExternalBackup',
-    ])->assertRedirect(route('backup.settings'))
+    ])->assertRedirect(route('backup.advanced'))
         ->assertSessionHas('test_success');
 
     // Remove extra destination
     $this->delete(route('backup.extra.remove'))
-        ->assertRedirect(route('backup.settings'));
+        ->assertRedirect(route('backup.advanced'));
 
     expect(BackupSettings::get()['extra_destination_path'])->toBeNull();
 });
@@ -312,7 +319,7 @@ it('updates restore password via UI requiring current password and logs event wi
         'current_password' => $oldPass,
         'new_password' => $newPass,
         'new_password_confirmation' => $newPass,
-    ])->assertRedirect(route('backup.settings'))
+    ])->assertRedirect(route('backup.advanced'))
         ->assertSessionHas('success');
 
     expect(BackupSettings::verifyRestorePassword($oldPass))->toBeFalse();

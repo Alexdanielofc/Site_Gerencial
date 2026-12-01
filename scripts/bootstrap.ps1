@@ -332,17 +332,17 @@ password="$adminPassword"
     & $PhpExe (Join-Path $BaseDir "artisan") route:clear | Out-Null
     & $PhpExe (Join-Path $BaseDir "artisan") view:clear | Out-Null
 
-    # 6. Agendar Backup Automatico Diario as 20:00 e inicializar backup-settings.json
+    # 6. Agendar Backup Automatico Diario as 17:50 e inicializar backup-settings.json
     try {
-        Write-Host "Configurando agendamento automatico de backup diario (20:00)..." -ForegroundColor Cyan
+        Write-Host "Configurando agendamento automatico de backup diario (17:50)..." -ForegroundColor Cyan
         $agendarScript = Join-Path $BaseDir "scripts\agendar-backup.ps1"
         if (Test-Path -LiteralPath $agendarScript) {
-            & $agendarScript -Horario "20:00" -ProjectDir $BaseDir | Out-Null
+            & $agendarScript -Horario "17:50" -ProjectDir $BaseDir | Out-Null
         }
         $settingsFile = Join-Path $BaseDir "storage\app\backup-settings.json"
         $initialSettings = @{
             primary_backup_path = $null
-            schedule_time = "20:00"
+            schedule_time = "17:50"
             schedule_active = $true
             extra_destination_path = $null
             last_test_at = $null

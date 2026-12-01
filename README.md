@@ -98,7 +98,7 @@ php artisan backup:run
 - A rotação automática mantém os **30 backups mais recentes** na pasta local.
 
 ### 3. Agendar Backup Automático Diário (Windows)
-Para agendar o backup diário automático às **20:00** (com `StartWhenAvailable`, executando ao ligar o computador caso tenha perdido o horário):
+Para agendar o backup diário automático às **17:50** (com `StartWhenAvailable`, executando ao ligar o computador caso tenha perdido o horário):
 1. Dê dois cliques em `agendar-backup.bat`.
 2. A tarefa `SiteGerencial-Backup` é registrada na raiz do Agendador de Tarefas do Windows chamando `backup.bat auto` (histórico gravado em `backups\backup.log`).
 3. Para remover o agendamento a qualquer momento, execute `remover-agendamento.bat`.

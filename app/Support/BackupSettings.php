@@ -134,15 +134,15 @@ class BackupSettings
      *
      * @return array{success: bool, active: bool, schedule_time: string, next_run: ?string, message: string}
      */
-    public static function activateSchedule(string $time = '20:00'): array
+    public static function activateSchedule(string $time = '17:50'): array
     {
         if (! preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $time)) {
             return [
                 'success' => false,
                 'active' => false,
-                'schedule_time' => '20:00',
+                'schedule_time' => '17:50',
                 'next_run' => null,
-                'message' => 'Horário inválido. Informe no formato HH:MM (ex: 20:00).',
+                'message' => 'Horário inválido. Informe no formato HH:MM (ex: 17:50).',
             ];
         }
 
@@ -258,7 +258,7 @@ class BackupSettings
     {
         $defaults = [
             'primary_backup_path' => null,
-            'schedule_time' => '20:00',
+            'schedule_time' => '17:50',
             'schedule_active' => false,
             'extra_destination_path' => null,
             'last_test_at' => null,

@@ -119,6 +119,58 @@ $icoDest2 = Join-Path $publicIconsDir 'site-gerencial.ico'
 Save-IcoFile -Path $icoDest1 -Images $pngStreams
 Save-IcoFile -Path $icoDest2 -Images $pngStreams
 
+# Gerar icone vermelho com simbolo de desligar (power) para o atalho 'Desligar servidor'
+$stopPngStreams = @()
+$redBrush = New-Object System.Drawing.SolidBrush ([System.Drawing.ColorTranslator]::FromHtml('#dc2626'))
+
+foreach ($size in $sizes) {
+    $bmp = New-Object System.Drawing.Bitmap ($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.Clear([System.Drawing.Color]::Transparent)
+
+    $radius = [math]::Max(2, [int]($size * 0.22))
+    $rect = New-Object System.Drawing.Rectangle (0, 0, $size, $size)
+    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $diameter = $radius * 2
+    $path.AddArc($rect.X, $rect.Y, $diameter, $diameter, 180, 90)
+    $path.AddArc($rect.Right - $diameter, $rect.Y, $diameter, $diameter, 270, 90)
+    $path.AddArc($rect.Right - $diameter, $rect.Bottom - $diameter, $diameter, $diameter, 0, 90)
+    $path.AddArc($rect.X, $rect.Bottom - $diameter, $diameter, $diameter, 90, 90)
+    $path.CloseFigure()
+    $g.FillPath($redBrush, $path)
+
+    # Simbolo de Power branco (arco + haste vertical)
+    $penWidth = [math]::Max(1.8, [float]($size * 0.11))
+    $pen = New-Object System.Drawing.Pen ([System.Drawing.Color]::White, $penWidth)
+    $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+
+    $pad = [float]($size * 0.25)
+    $arcRect = New-Object System.Drawing.RectangleF ($pad, $pad, ($size - $pad * 2), ($size - $pad * 2))
+    $g.DrawArc($pen, $arcRect, -55, 290)
+
+    $cx = [float]($size / 2.0)
+    $g.DrawLine($pen, $cx, [float]($size * 0.18), $cx, [float]($size * 0.48))
+
+    $ms = New-Object System.IO.MemoryStream
+    $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+    $stopPngStreams += @{
+        Size = $size
+        Bytes = $ms.ToArray()
+    }
+
+    $pen.Dispose()
+    $g.Dispose()
+    $bmp.Dispose()
+    $ms.Dispose()
+}
+
+$redBrush.Dispose()
+
+$icoStopDest = Join-Path $publicIconsDir 'desligar-servidor.ico'
+Save-IcoFile -Path $icoStopDest -Images $stopPngStreams
+
 Write-Host "[SUCESSO] Icones gerados com sucesso:" -ForegroundColor Green
 Write-Host "  - $icoDest1 ($((Get-Item $icoDest1).Length) bytes)"
 Write-Host "  - $icoDest2 ($((Get-Item $icoDest2).Length) bytes)"

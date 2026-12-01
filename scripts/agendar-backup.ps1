@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$TaskName = 'SiteGerencial-Backup',
-    [string]$Horario = '20:00',
+    [string]$Horario = '17:50',
     [string]$ProjectDir = ''
 )
 

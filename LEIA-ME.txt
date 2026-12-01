@@ -9,7 +9,7 @@
 - Para abrir o sistema no dia a dia, basta dar dois cliques no atalho
   "Site Gerencial" (ou em "iniciar.bat").
 - Na primeira execucao, o sistema configura o banco de dados sozinho,
-  ativa o backup diario automatico para as 20:00 e abre o navegador.
+  ativa o backup diario automatico para as 17:50 e abre o navegador.
 
 2. COMO DESLIGAR O SISTEMA
 --------------------------
